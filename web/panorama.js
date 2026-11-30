@@ -68,6 +68,13 @@ const geometryFragment = /* glsl */ `
   ${project}
   void main() {
     if (vValid < .5) discard;
+    if (uOtherWeight > .8) {
+      // Fade mesh coverage at the endpoints while keeping shared pixels depth-tested.
+      float coverage = smoothstep(0., .2, 1. - uOtherWeight);
+      vec2 pixel = floor(gl_FragCoord.xy);
+      float threshold = fract(52.9829189 * fract(dot(pixel, vec2(.06711056, .00583715))));
+      if (coverage <= threshold) discard;
+    }
     vec4 color = texture2D(uColor, vColorUv);
     if (uOtherWeight > 0.) {
       vec3 other = (uOtherInverse * vec4(vWorld, 1.)).xyz;
@@ -170,7 +177,7 @@ export async function loadFrame(node, root) {
 
 export function setBlend(frame, other, weight) {
   const uniforms = frame.mesh.material.uniforms;
-  uniforms.uRatio.value = other ? 1.37 : 1.25;
+  uniforms.uRatio.value = 1.25 + .24 * Math.min(weight, 1 - weight);
   uniforms.uOtherWeight.value = weight;
   uniforms.uOtherColor.value = (other ?? frame).color;
   uniforms.uOtherDepth.value = (other ?? frame).depth;

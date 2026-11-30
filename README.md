@@ -1,6 +1,42 @@
 # 立體街景 VR
 
-這個專案的目標是用 360° 街景影像重建一到三個街區，在 VR 中呈現頭部移動產生的視差，並用深度重投影在相鄰全景之間連續移動。離線管線已包含全景下載、連通導航圖、深度推論與 SfM 尺度校正。
+這個專案用 360° 街景影像重建可在瀏覽器探索的立體街區。Python 管線下載全景與 SfM 點雲、離線推論並校正深度，再匯出影像、16-bit 深度 PNG 和導航圖。three.js 由深度建立位移網格，呈現視點平移的視差，並用相鄰全景的深度重投影做連續過渡。
+
+## 本機 Web 預覽
+
+使用 Python 3.10 以上版本，從倉庫根目錄安裝相依套件、取得固定版本的瀏覽器相依套件，並產生三個合成全景。
+
+```powershell
+python -m pip install -r pipeline/requirements.txt
+python scripts/prepare_web.py
+python -m pipeline.demo_scene
+python -m pipeline.export_web --graph data/synthetic/graph.json --output web/data
+python -m http.server 4183 --bind 127.0.0.1 --directory web
+```
+
+開啟本機預覽，拖曳旋轉視角。點選畫面取得焦點後，按住 `A` 或 `D` 在目前節點向左或向右平移，觀察近處物體與較遠立面的相對位移。點選路面標記或下方的相鄰節點按鈕可沿導航圖移動。 [本機預覽](http://127.0.0.1:4183/)
+
+### 秋葉原三節點路線
+
+依重建文件取得 Mapillary 全景、推論深度並完成公尺尺度校正。已有 `data/mapillary/graph.json` 與該圖各節點的校正深度時，執行以下命令將實景資料匯出到 Web 預覽。 [東京路線重建](docs/demo-route.md)
+
+```powershell
+python scripts/prepare_web.py
+python -m pipeline.export_web --graph data/mapillary/graph.json --output web/data
+python -m http.server 4183 --bind 127.0.0.1 --directory web
+```
+
+從 `177686610903880` 出發，依序選擇 `498305771317618`（約 9.5 m）與 `5471160326259215`（約 8.7 m）。匯出器限制每個全景包大小為 2 MB，並保留來源與授權欄位。瀏覽器初次載入起點及相鄰節點。
+
+桌面 Chrome 已驗證三節點可連續導航。兩段各約 0.8 秒，逐幀取樣未見黑屏。轉場中仍可看見部分移動車輛和行人的重影。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
+
+### 裝置模式
+
+- **桌面瀏覽器**使用滑鼠旋轉和鍵盤平移，檢查單全景視差與節點過渡。
+- **iPhone Safari**可在 HTTPS 網頁點選 **Cardboard**，授權方向感測器後以 3DoF 旋轉觀看左右分割畫面。
+- **Quest Browser**可用 **進入 VR** 按鈕進入 WebXR。實際頭部位移的 6DoF 視差與過渡仍待 Quest 實機驗證。
+
+目前實景路線採用 DAP 深度，19 個節點中有 1 個直接擬合，其餘 18 個沿導航圖借用擬合參數並標記為低信心。 [實測紀錄](docs/metrics.md) · [尺度校正失敗案例](docs/failures.md)
 
 ## 取得 Mapillary 全景
 
@@ -21,7 +57,7 @@ python scripts/fetch_mapillary.py --bbox 139.764 35.678 139.774 35.686
 
 安裝 `python -m pip install -r pipeline/requirements.txt` 後，可執行 `python -m unittest discover -s tests` 做離線驗證。
 
-## Unity 桌面預覽
+## 選做的 Unity 桌面預覽
 
 使用 Unity **6000.0.53f1** 開啟 `unity/` 專案。從倉庫根目錄執行下列指令，把三個合成全景寫入 Unity 預設讀取的資料夾。
 
@@ -44,22 +80,6 @@ if ($build.ExitCode -ne 0) { throw 'Unity 建置失敗，請檢查 data/unity-bu
 ```
 
 已有實際街景時，將 `-panoBundle` 指向包含 `graph.json` 和 `panos/` 的資料根目錄，例如 `data/mapillary`。每個節點需要原始 JPG 與尺度校正後的 `depth.exr`，也可以提供 `sky.png`。 [全景資料格式](docs/data-contract.md)
-
-## 本機 Web 預覽
-
-從倉庫根目錄安裝管線套件，取得固定版本的瀏覽器相依套件，然後產生三個合成全景及 16-bit PNG 深度。
-
-```powershell
-python -m pip install -r pipeline/requirements.txt
-python scripts/prepare_web.py
-python -m pipeline.demo_scene
-python -m pipeline.export_web --graph data/synthetic/graph.json --output web/data
-python -m http.server 4183 --bind 127.0.0.1 --directory web
-```
-
-在瀏覽器開啟 [本機預覽](http://127.0.0.1:4183/)，拖曳旋轉視角，聚焦畫面後使用 WASD 在原點附近移動。選擇道路上的圓點或下方的相鄰節點以切換全景。支援 WebXR 的瀏覽器會顯示 VR 按鈕。Cardboard 模式以方向感測器控制視角，並左右分割畫面。若手機要求方向感測器權限，從 Cardboard 按鈕啟用。公開靜態站需要 HTTPS。
-
-已有含公尺深度的實際全景時，把匯出指令的 `--graph` 改為實際的 `graph.json`。匯出器限制每包大小為 2,000,000 bytes，並保留來源與授權欄位。瀏覽器初次載入起點與相鄰全景。
 
 ## 授權
 
