@@ -14,11 +14,11 @@ from .build_graph import enu_axes, to_enu
 from .depth_io import read_depth, write_depth, write_image, write_report
 
 
-def project_points(points, rotation, position, shape):
+def project_points(points, rotation, position, shape, *, max_distance=math.inf):
     offsets = np.asarray(points, dtype=np.float64).reshape(-1, 3) - position
     offsets = offsets[np.all(np.isfinite(offsets), axis=1)]
     radii = np.linalg.norm(offsets, axis=1)
-    keep = radii >= 0.25
+    keep = (radii >= 0.25) & (radii < max_distance)
     offsets, radii = offsets[keep], radii[keep]
     rotation = np.asarray(rotation, dtype=np.float64)
     angle = np.linalg.norm(rotation)
@@ -169,7 +169,9 @@ def calibrate(graph_path, *, sky_distance=80, far_plane=120):
         camera_points = (points - camera_in_cloud) @ cloud_axes @ camera_axes.T
         folder = (path / node["image_path"]).parent
         predicted = read_depth(folder / "predicted.exr")
-        rows, columns, measured = project_points(camera_points, node["rotation"], np.zeros(3), predicted.shape)
+        rows, columns, measured = project_points(
+            camera_points, node["rotation"], np.zeros(3), predicted.shape, max_distance=sky_distance,
+        )
         mask_path = folder / "predicted_sky.png"
         if mask_path.is_file():
             model_sky = read_mask(mask_path, predicted.shape)

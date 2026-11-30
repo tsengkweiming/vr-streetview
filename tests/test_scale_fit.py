@@ -56,6 +56,13 @@ class ScaleFitTests(unittest.TestCase):
         self.assertCountEqual(zip(rows, columns), [(4, 0), (4, 15)])
         np.testing.assert_allclose(radii, [5.0, 5.0])
 
+    def test_project_points_excludes_points_at_and_beyond_range(self):
+        points = [(4.0, 0.0, 0.0), (0.0, 0.0, 5.0), (0.0, 6.0, 0.0)]
+        _, _, radii = project_points(
+            points, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], (8, 16), max_distance=5.0
+        )
+        np.testing.assert_array_equal(radii, [4.0])
+
     def test_fits_positive_scale_and_shift_despite_outliers(self):
         predicted = np.linspace(1.0, 20.0, 40)
         measured = 2.5 * predicted + 1.2
@@ -133,6 +140,8 @@ class ScaleFitTests(unittest.TestCase):
             if index % 3 == 0:
                 coordinates = erp_ray(row, column, shape) * float(metric_depth[row, column])
                 points[str(index)] = {"coordinates": coordinates.tolist()}
+        near_point_count = len(points)
+        points["far"] = {"coordinates": (erp_ray(0, 1, shape) * 25.0).tolist()}
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -162,7 +171,8 @@ class ScaleFitTests(unittest.TestCase):
             graph_path = root / "graph.json"
             graph_path.write_text(json.dumps(graph), encoding="utf-8")
 
-            fits = calibrate(graph_path)
+            fits = calibrate(graph_path, sky_distance=20.0)
+            self.assertEqual(fits["100"]["samples"], near_point_count)
 
             self.assertFalse(fits["100"]["low_confidence"])
             self.assertTrue(fits["200"]["low_confidence"])
