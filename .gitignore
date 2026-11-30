@@ -24,6 +24,8 @@ __pycache__/
 .pytest_cache/
 node_modules/
 /web/dist/
+/web/data/
+/web/vendor/
 
 # Downloaded or generated data and model checkpoints
 /data/*
@@ -47,3 +49,4 @@ weights/
 /unity/*.csproj
 /unity/*.sln
 /unity/Assets/StreamingAssets/Panoramas/
+/unity/Assets/StreamingAssets/Panoramas.meta
