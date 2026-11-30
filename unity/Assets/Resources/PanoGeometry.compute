@@ -1,0 +1,86 @@
+#pragma kernel BuildVertices
+#pragma kernel BuildTriangles
+#pragma kernel SetVertexCount
+
+struct Vertex
+{
+    float4 positionDepth;
+    float4 uvValid;
+};
+
+struct Triangle
+{
+    uint3 indices;
+    float fade;
+};
+
+Texture2D<float> _Depth;
+Texture2D<float4> _Sky;
+RWStructuredBuffer<Vertex> _Vertices;
+AppendStructuredBuffer<Triangle> _Triangles;
+RWBuffer<uint> _Arguments;
+int _SourceWidth, _SourceHeight, _GridWidth, _GridHeight, _Stride, _HasSky;
+float _DepthRatio;
+
+[numthreads(8, 8, 1)]
+void BuildVertices(uint3 thread : SV_DispatchThreadID)
+{
+    if (thread.x >= _GridWidth || thread.y >= _GridHeight)
+        return;
+
+    bool seam = thread.x == _GridWidth - 1;
+    uint x = seam ? 0 : min(thread.x * _Stride, (uint)_SourceWidth - 1);
+    uint y = min(thread.y * _Stride, (uint)_SourceHeight - 1);
+    float2 uv = (float2(x, y) + 0.5) / float2(_SourceWidth, _SourceHeight);
+    float yaw = (uv.x - 0.5) * 6.28318530718;
+    float pitch = (uv.y - 0.5) * 3.14159265359;
+    float3 direction = float3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw));
+
+    float depth = _Depth.Load(int3(x, y, 0));
+    bool valid = isfinite(depth) && depth > 0;
+    if (_HasSky != 0)
+        valid = valid && _Sky.Load(int3(x, _SourceHeight - 1 - y, 0)).r < 0.5;
+    Vertex vertex;
+    vertex.positionDepth = valid ? float4(direction * depth, depth) : 0;
+    vertex.uvValid = float4(uv.x + (seam ? 1 : 0), 1 - uv.y, valid ? 1 : 0, 0);
+    _Vertices[thread.y * _GridWidth + thread.x] = vertex;
+}
+
+void AddTriangle(uint a, uint b, uint c)
+{
+    Vertex first = _Vertices[a];
+    Vertex second = _Vertices[b];
+    Vertex third = _Vertices[c];
+    if (min(first.uvValid.z, min(second.uvValid.z, third.uvValid.z)) < 0.5)
+        return;
+
+    float nearDepth = min(first.positionDepth.w, min(second.positionDepth.w, third.positionDepth.w));
+    float farDepth = max(first.positionDepth.w, max(second.positionDepth.w, third.positionDepth.w));
+    float ratio = farDepth / nearDepth;
+    if (ratio > _DepthRatio)
+        return;
+
+    Triangle face;
+    face.indices = uint3(a, b, c);
+    face.fade = 1 - smoothstep(lerp(1, _DepthRatio, 0.7), _DepthRatio, ratio);
+    _Triangles.Append(face);
+}
+
+[numthreads(8, 8, 1)]
+void BuildTriangles(uint3 thread : SV_DispatchThreadID)
+{
+    if (thread.x + 1 >= _GridWidth || thread.y + 1 >= _GridHeight)
+        return;
+    uint a = thread.y * _GridWidth + thread.x;
+    uint b = a + 1;
+    uint c = a + _GridWidth;
+    uint d = c + 1;
+    AddTriangle(a, c, b);
+    AddTriangle(b, c, d);
+}
+
+[numthreads(1, 1, 1)]
+void SetVertexCount(uint3 thread : SV_DispatchThreadID)
+{
+    _Arguments[0] *= 3;
+}
