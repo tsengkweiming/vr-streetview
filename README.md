@@ -38,6 +38,19 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 目前實景路線採用 DAP 深度，19 個節點中有 1 個直接擬合，其餘 18 個沿導航圖借用擬合參數並標記為低信心。 [實測紀錄](docs/metrics.md) · [尺度校正失敗案例](docs/failures.md)
 
+### GitHub Pages 打包
+
+執行以下指令產生 `web/dist/`。預設會內建三節點合成場景，並把固定版本的瀏覽器套件與授權放在同一個靜態目錄。
+
+```powershell
+python -m pip install -r pipeline/requirements.txt
+python -m scripts.build_pages
+```
+
+打包已取得公開使用許可的實景時，可加上 `--graph <校正後的 graph.json> --output <新的打包目錄>`。打包器會再匯出 Web 用的影像、深度和必要的位姿資料。
+
+GitHub Pages 的發布來源設為 **GitHub Actions** 後，可從預設分支手動執行 **Deploy Web demo to GitHub Pages** 工作流程。目前該流程發布的是合成場景。秋葉原實景仍可依上方指令在本機預覽。
+
 ## 取得 Mapillary 全景
 
 下載工具需要 Python 3.10 以上。登入 Mapillary，在開發者控制台註冊應用程式並取得 Client Token。從倉庫根目錄執行下列 PowerShell 指令，依提示輸入 token。 [Mapillary 開發者控制台](https://www.mapillary.com/dashboard/developers) · [Mapillary API 說明](https://help.mapillary.com/hc/en-us/articles/360010234680-Accessing-imagery-and-data-through-the-Mapillary-API)

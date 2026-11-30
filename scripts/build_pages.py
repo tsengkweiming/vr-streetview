@@ -1,0 +1,57 @@
+"""Build a GitHub Pages directory from the Web viewer and a panorama graph."""
+
+import argparse
+from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
+
+from pipeline.demo_scene import generate
+from pipeline.export_web import export_bundle
+from scripts import prepare_web
+
+
+REPO = Path(__file__).resolve().parents[1]
+VIEWER_FILES = ("index.html", "style.css", "viewer.js", "panorama.js", "depth-png.js")
+
+
+def build_site(output, graph_path=None):
+    output = output.resolve()
+    if output.exists():
+        raise FileExistsError(f"choose a new output directory: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".pages-", dir=output.parent) as temporary:
+        work = Path(temporary)
+        site = work / "site"
+        vendor = site / "vendor"
+        vendor.mkdir(parents=True)
+        for name in VIEWER_FILES:
+            copyfile(REPO / "web" / name, site / name)
+        copyfile(REPO / "LICENSE", site / "LICENSE")
+
+        prepare_web.main()
+        for name in prepare_web.FILES:
+            copyfile(REPO / "web" / "vendor" / name, vendor / name)
+
+        if graph_path is None:
+            synthetic = work / "synthetic"
+            generate(synthetic, 1024)
+            graph_path = synthetic / "graph.json"
+        graph = export_bundle(graph_path, site / "data")
+        site.rename(output)
+    return graph
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("web/dist"))
+    parser.add_argument("--graph", type=Path, help="calibrated input graph approved for the intended site")
+    args = parser.parse_args()
+    try:
+        graph = build_site(args.output, args.graph)
+    except (ValueError, KeyError, OSError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+    print(f"Built {args.output} with {len(graph['nodes'])} panoramas")
+
+
+if __name__ == "__main__":
+    main()
