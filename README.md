@@ -4,6 +4,25 @@
 
 可在瀏覽器從測試點 1 依序移動到測試點 2、3。 [三節點合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
 
+## 技術特色
+
+- 單目深度搭配 Mapillary SfM 點雲擬合公尺尺度，讓視點平移時近景與遠景呈現不同幅度的視差。
+- 相鄰節點同時用兩張深度網格重投影，依視點與節點的距離混合，並在視點移動使原本被遮住的區域露出時，利用另一張全景補洞。
+- 16-bit 深度 PNG 搭配 JPG 和位姿輸出，瀏覽器初次載入起點及相鄰節點，離開相鄰範圍就釋放紋理。
+
+## 架構
+
+```mermaid
+flowchart LR
+    input["360° 全景、位姿、SfM 點雲"] --> offline["離線深度推論、尺度校正、建圖"]
+    offline --> bundle["全景 JPG、32-bit ERP 深度 EXR、pose.json、graph.json"]
+    bundle --> export["Web 匯出 JPG、16-bit 深度 PNG 與導航圖"]
+    export --> viewer["three.js 位移網格與雙全景重投影"]
+    viewer --> devices["桌面、iPhone Cardboard、Quest WebXR"]
+```
+
+座標、位姿與深度格式的詳細約定見 [全景資料格式](docs/data-contract.md)。
+
 ## 本機 Web 預覽
 
 使用 Python 3.10 以上版本，從倉庫根目錄安裝相依套件、取得固定版本的瀏覽器相依套件，並產生三個合成全景。
@@ -30,15 +49,13 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 從 `177686610903880` 出發，依序選擇 `498305771317618`（約 9.5 m）與 `5471160326259215`（約 8.7 m）。匯出器限制每個全景包大小為 2 MB，並保留來源與授權欄位。瀏覽器初次載入起點及相鄰節點。
 
-桌面 Chrome 已驗證三節點可連續導航。兩段各約 0.8 秒，逐幀取樣未見黑屏。轉場中仍可看見部分移動車輛和行人的重影。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
+桌面 Chrome 已驗證三節點可連續導航。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
 
 ### 裝置模式
 
 - **桌面瀏覽器**使用滑鼠旋轉和鍵盤平移，檢查單全景視差與節點過渡。
-- **iPhone Safari**可在 HTTPS 網頁點選 **Cardboard**，授權方向感測器後以 3DoF 旋轉觀看左右分割畫面。
-- **Quest Browser**可用 **進入 VR** 按鈕進入 WebXR。實際頭部位移的 6DoF 視差與過渡仍待 Quest 實機驗證。
-
-目前實景路線採用 DAP 深度，19 個節點中有 1 個直接擬合，其餘 18 個沿導航圖借用擬合參數並標記為低信心。 [實測紀錄](docs/metrics.md) · [尺度校正失敗案例](docs/failures.md)
+- **iPhone Safari**的 Cardboard 模式透過網頁按鈕請求方向感測器權限，以 3DoF 旋轉觀看左右分割畫面。
+- **Quest Browser**的 WebXR 模式以 **進入 VR** 按鈕啟動，支援相容裝置提供的頭部位置追蹤。
 
 ### GitHub Pages 打包
 
@@ -97,6 +114,26 @@ if ($build.ExitCode -ne 0) { throw 'Unity 建置失敗，請檢查 data/unity-bu
 ```
 
 已有實際街景時，將 `-panoBundle` 指向包含 `graph.json` 和 `panos/` 的資料根目錄，例如 `data/mapillary`。每個節點需要原始 JPG 與尺度校正後的 `depth.exr`，也可以提供 `sky.png`。 [全景資料格式](docs/data-contract.md)
+
+## 量測摘要
+
+離線管線預設使用 DA360 Small。下表的秋葉原實景使用 DAP，桌面渲染數據為歷史基準，測試使用 Windows 的 Chrome 158.0.8127.38、Intel Arc 和 1280×646 畫布。推論環境、Web 渲染取樣方法及模型版本另見詳細紀錄。 [實測紀錄](docs/metrics.md) · [模型版本與來源](docs/models.md)
+
+| 場景 | 量測項目 | 結果 |
+| --- | --- | --- |
+| 公開合成展示 | 每景 JPG、深度 PNG 與位姿檔總大小 | 89,554–95,326 bytes |
+| 本機秋葉原 | DAP 尺度擬合 | 19 個節點中 1 個直接擬合，該點 RMSE 1.116 m；其餘 18 個借用參數並標記低信心 |
+| 本機秋葉原（桌面基準） | 單景提交網格與幀間隔 | 65,024 個三角形，幀間隔中位數 8.3 ms、第 95 百分位 8.5 ms |
+| 本機秋葉原（桌面基準） | 三節點過渡 | 兩段各約 0.8 秒，236 幀取樣中未見黑屏，另一次 GPU 取樣峰值 18.22 ms |
+| 本機秋葉原（桌面遠景優化） | 深度網格提交量 | 三景各為 62,928–64,176 個三角形，比基準少約 1.3%–3.2%；GPU 時間因轉場而異。 [前後比較](docs/metrics.md#web-桌面遠景網格優化) |
+
+## 限制與後續驗收
+
+- 秋葉原的欄杆和行人輪廓在側移時會露出破洞，取自不同時間的車輛和行人在轉場中可能同時出現。
+- 樹冠葉片之間的空隙容易被深度模型填平，天空和植被邊界可能破碎。含玻璃立面的平移截圖已記錄招牌遮擋缺口，玻璃反射與透射的視差誤差仍待受控驗證。
+- iPhone Safari 的 Cardboard 權限、方向追蹤與轉場，以及 Quest Browser 的 6DoF 與轉場，仍待實機驗收。兩種裝置的效能預算將在相同場景上量測。
+
+已知問題的復現步驟及影像證據見 [失敗案例](docs/failures.md)。
 
 ## 授權
 
