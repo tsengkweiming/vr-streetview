@@ -84,6 +84,7 @@ def panorama_ids(bbox, token, request):
     query = urllib.parse.urlencode({
         "bbox": ",".join(map(str, bbox)),
         "fields": "id,camera_type",
+        "is_pano": "true",
         "limit": 500,
     })
     url = graph_page_url(f"{GRAPH_URL}/images?{query}")
@@ -132,8 +133,20 @@ def valid_vector(value, length):
     return isinstance(value, (list, tuple)) and len(value) == length and all(map(number, value))
 
 
+def decode_cluster(data):
+    try:
+        cluster = json.loads(data)
+    except (ValueError, UnicodeError) as error:
+        raise ValueError("SfM cluster is not valid JSON") from error
+    if isinstance(cluster, list) and cluster:
+        cluster = cluster[0]
+    if not isinstance(cluster, dict):
+        raise ValueError("SfM cluster contains no reconstruction object")
+    return cluster
+
+
 def cluster_as_ply(data):
-    cluster = decode_object(data, "SfM cluster")
+    cluster = decode_cluster(data)
     reference = cluster.get("reference_lla")
     if not isinstance(reference, dict):
         raise ValueError("SfM cluster has no reference_lla")
@@ -203,12 +216,14 @@ def download_image(path, url, request):
     save_bytes(path, data)
 
 
-def fetch(bbox, output, token, *, request=request_bytes, list_only=False):
+def fetch(bbox, output, token, *, request=request_bytes, list_only=False, image_ids=None):
     bbox = parse_bbox(bbox)
     poses = []
     downloaded_clusters = set()
     query = urllib.parse.urlencode({"fields": DETAIL_FIELDS})
-    for image_id in panorama_ids(bbox, token, request):
+    selected = (panorama_ids(bbox, token, request) if image_ids is None
+                else sorted({entity_id(value) for value in image_ids}))
+    for image_id in selected:
         image = decode_object(request(f"{GRAPH_URL}/{image_id}?{query}", token), "Mapillary image")
         if entity_id(image.get("id")) != image_id:
             raise ValueError(f"Mapillary image ID mismatch for {image_id}")
@@ -255,13 +270,14 @@ def main():
     parser.add_argument("--bbox", nargs=4, type=float, required=True,
                         metavar=("WEST", "SOUTH", "EAST", "NORTH"))
     parser.add_argument("--output", type=Path, default=Path("data/mapillary"))
+    parser.add_argument("--ids", nargs="+", help="fetch only these IDs from a previous candidate list")
     parser.add_argument("--list-only", action="store_true", help="write candidate metadata without downloading assets")
     args = parser.parse_args()
     token = os.environ.get("MAPILLARY_ACCESS_TOKEN", "").strip()
     if not token:
         parser.error("set MAPILLARY_ACCESS_TOKEN to your Mapillary client access token")
     try:
-        poses = fetch(args.bbox, args.output, token, list_only=args.list_only)
+        poses = fetch(args.bbox, args.output, token, list_only=args.list_only, image_ids=args.ids)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     action = "Listed" if args.list_only else "Downloaded or reused"

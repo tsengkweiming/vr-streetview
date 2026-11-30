@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from scripts.fetch_mapillary import decode_cluster
+
 from .build_graph import enu_axes, to_enu
 from .depth_io import read_depth, write_depth, write_image, write_report
 
@@ -154,7 +156,7 @@ def calibrate(graph_path, *, sky_distance=80, far_plane=120):
         raise ValueError("require 0.25 m < sky distance <= far plane")
     graph = json.loads(graph_path.read_text(encoding="utf-8"))
     path = graph_path.parent
-    cluster = json.loads((path / "clusters" / f"{graph['cluster_id']}.json").read_text(encoding="utf-8"))
+    cluster = decode_cluster((path / "clusters" / f"{graph['cluster_id']}.json").read_bytes())
     cloud_origin = lla(cluster["reference_lla"])
     points = np.array([point["coordinates"] for point in cluster["points"].values()], dtype=np.float64).reshape(-1, 3)
     cloud_axes = np.array(enu_axes(*cloud_origin[:2]))

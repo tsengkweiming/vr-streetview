@@ -157,7 +157,7 @@ class ScaleFitTests(unittest.TestCase):
             cluster_path = root / "clusters" / "fixture.json"
             cluster_path.parent.mkdir()
             cluster_path.write_text(
-                json.dumps({"reference_lla": zero_lla, "points": points}), encoding="utf-8"
+                json.dumps([{"reference_lla": zero_lla, "points": points}]), encoding="utf-8"
             )
             graph_path = root / "graph.json"
             graph_path.write_text(json.dumps(graph), encoding="utf-8")

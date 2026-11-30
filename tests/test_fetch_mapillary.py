@@ -22,9 +22,11 @@ class MapillaryFixture:
     }
     cdn_host = "scontent.xx.fbcdn.net"
 
-    def __init__(self):
+    def __init__(self, *, cluster_array=False):
         self.calls = []
         self.images = {"10": self.pano("10"), "20": self.pano("20", "equirectangular")}
+        cluster = [self.cluster] if cluster_array else self.cluster
+        self.cluster_payload = json.dumps(cluster, indent=2).encode("utf-8")
 
     def pano(self, image_id, camera_type="spherical"):
         return {
@@ -71,7 +73,7 @@ class MapillaryFixture:
                 return json.dumps(self.images[image_id]).encode()
         if location.hostname == self.cdn_host:
             if location.path == "/cluster":
-                return zlib.compress(json.dumps(self.cluster).encode())
+                return zlib.compress(self.cluster_payload)
             if location.path in {"/10.jpg", "/20.jpg"}:
                 return self.jpeg
         raise AssertionError(f"Unexpected fixture URL {url}")
@@ -88,7 +90,7 @@ class FetchMapillaryTests(unittest.TestCase):
     bbox = (139.76, 35.67, 139.78, 35.69)
 
     def test_paginates_filters_and_downloads_shared_cluster_once(self):
-        fixture = MapillaryFixture()
+        fixture = MapillaryFixture(cluster_array=True)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             images = fetch(self.bbox, output, "test-token", request=fixture.request)
@@ -109,17 +111,49 @@ class FetchMapillaryTests(unittest.TestCase):
                 ],
                 images,
             )
-            self.assertEqual(
-                json.loads((output / "clusters" / "500.json").read_text(encoding="utf-8")),
-                fixture.cluster,
-            )
+            self.assertEqual((output / "clusters" / "500.json").read_bytes(), fixture.cluster_payload)
             ply = (output / "clusters" / "500.ply").read_bytes()
             self.assertTrue(ply.startswith(b"ply"))
             self.assertIn(b"element vertex 1", ply)
+            vertex = ply.splitlines()[-1].split()
+            self.assertEqual([float(value) for value in vertex[:3]], [1.0, 2.0, 3.0])
+            self.assertEqual([int(value) for value in vertex[3:]], [12, 34, 56])
+            self.assertEqual(parse_qs(fixture.calls[0][0].query)["is_pano"], ["true"])
             self.assertCountEqual(
                 fixture.media_requests(),
                 [("/10.jpg", None), ("/20.jpg", None), ("/cluster", None)],
             )
+
+    def test_explicit_ids_query_each_image_once_without_enumerating_bbox(self):
+        fixture = MapillaryFixture()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            images = fetch(
+                self.bbox,
+                output,
+                "test-token",
+                request=fixture.request,
+                image_ids=["20", 10, "10", "20"],
+            )
+
+            graph_paths = [
+                location.path.rsplit("/", 1)[-1]
+                for location, _ in fixture.calls
+                if location.hostname == "graph.mapillary.com"
+            ]
+            self.assertCountEqual(graph_paths, ["10", "20"])
+            self.assertEqual([image["id"] for image in images], ["10", "20"])
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["bbox"], list(self.bbox))
+            self.assertEqual(manifest["images"], images)
+            for image in images:
+                pano = output / "panos" / image["id"]
+                self.assertEqual((pano / "image.jpg").read_bytes(), fixture.jpeg)
+                self.assertEqual(
+                    json.loads((pano / "pose.json").read_text(encoding="utf-8")), image
+                )
+            self.assertTrue((output / "clusters" / "500.ply").is_file())
+            self.assertEqual((output / "clusters" / "500.json").read_bytes(), fixture.cluster_payload)
 
     def test_list_only_emits_candidates_without_downloading_media(self):
         fixture = MapillaryFixture()

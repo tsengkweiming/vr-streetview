@@ -9,7 +9,9 @@ python scripts/fetch_mapillary.py --bbox 139.764 35.678 139.774 35.686
 python -m pipeline.build_graph --manifest data/mapillary/manifest.json
 ```
 
-下載器保留 Mapillary 的 `spherical` 與 `equirectangular` 全景。資料根目錄預設為 `data/mapillary/`，可透過 `--output` 修改。加 `--list-only` 會將候選全景寫到 `candidates.json`。下載後，`manifest.json` 的 `images` 陣列索引全景，`panos/<id>/` 內有原圖 `image.jpg` 和 `pose.json`。位姿檔保留 `computed_geometry`、`computed_altitude`、`computed_rotation`、群集 ID、影像來源與創作者。下載到的 SfM 群集會解壓縮成 `clusters/<id>.json`，並轉出對應的彩色 PLY。點座標以群集的 `reference_lla` 為原點，使用 ENU 公尺。
+下載器保留 Mapillary 的 `spherical` 與 `equirectangular` 全景。資料根目錄預設為 `data/mapillary/`，可透過 `--output` 修改。加 `--list-only` 會將候選全景寫到 `candidates.json`。選好候選後，可用 `--ids ID1 ID2 ...` 直接取得指定的全景，仍須提供 `--bbox`。下載後，`manifest.json` 的 `images` 陣列索引全景，`panos/<id>/` 內有原圖 `image.jpg` 和 `pose.json`。位姿檔保留 `computed_geometry`、`computed_altitude`、`computed_rotation`、群集 ID、影像來源與創作者。
+
+`clusters/<id>.json` 保存 SfM 群集解壓後的原始 JSON。若回傳的是重建結果陣列，彩色 PLY 匯出與深度校正都使用陣列第 0 筆。若回傳單一重建物件，兩者直接使用該物件。點座標以所用重建的 `reference_lla` 為原點，使用 ENU 公尺。
 
 `graph.json` 會寫入 manifest 所在的資料目錄。圖選出同一 SfM 群集內最大的連通子圖，預設至少 10 個節點。節點必須有有效經度、緯度、高度、旋轉及可用的 SfM 群集。邊可雙向通行，紀錄 `from`、`to` 和 `distance_m`，預設連接相距 5 公尺以上且小於 15 公尺的節點。`start_id` 指定起點，`image_path` 相對於資料根目錄。
 
