@@ -2,6 +2,8 @@
 
 這個專案用 360° 街景影像重建可在瀏覽器探索的立體街區。Python 管線下載全景與 SfM 點雲、離線推論並校正深度，再匯出影像、16-bit 深度 PNG 和導航圖。three.js 由深度建立位移網格，呈現視點平移的視差，並用相鄰全景的深度重投影做連續過渡。
 
+可在瀏覽器從測試點 1 依序移動到測試點 2、3。 [三節點合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
+
 ## 本機 Web 預覽
 
 使用 Python 3.10 以上版本，從倉庫根目錄安裝相依套件、取得固定版本的瀏覽器相依套件，並產生三個合成全景。
@@ -49,7 +51,9 @@ python -m scripts.build_pages
 
 打包已取得公開使用許可的實景時，可加上 `--graph <校正後的 graph.json> --output <新的打包目錄>`。打包器會再匯出 Web 用的影像、深度和必要的位姿資料。
 
-GitHub Pages 的發布來源設為 **GitHub Actions** 後，可從預設分支手動執行 **Deploy Web demo to GitHub Pages** 工作流程。目前該流程發布的是合成場景。秋葉原實景仍可依上方指令在本機預覽。
+公開展示倉庫 `vr-streetview-demo` 只包含靜態合成成品。GitHub Pages 從 `main` 分支根目錄 `/` 發布，根目錄的 `.nojekyll` 讓 Pages 直接提供靜態檔案。上方打包指令可在私有程式倉庫執行，秋葉原實景可依本機預覽步驟重建。
+
+已在公開 HTTPS 頁面走完合成測試點 1 → 2 → 3。頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。
 
 ## 取得 Mapillary 全景
 
