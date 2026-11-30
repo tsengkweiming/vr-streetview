@@ -15,3 +15,35 @@ $RECYCLE.BIN/
 AGENTS.md
 CLAUDE.md
 [Tt][Oo][Dd][Oo].md
+
+# Local credentials and runtime dependencies
+.env
+.env.*
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+/web/dist/
+
+# Downloaded or generated data and model checkpoints
+/data/*
+!/data/.gitkeep
+checkpoints/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+
+# Unity generated data and builds
+/unity/[Ll]ibrary/
+/unity/[Tt]emp/
+/unity/[Oo]bj/
+/unity/[Ll]ogs/
+/unity/[Uu]ser[Ss]ettings/
+/unity/[Bb]uild/
+/unity/[Bb]uilds/
+/unity/*.csproj
+/unity/*.sln
+/unity/Assets/StreamingAssets/Panoramas/
