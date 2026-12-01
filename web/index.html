@@ -21,6 +21,17 @@
       <div id="status" class="status" role="status">載入街景…</div>
       <div id="waypoints" class="waypoints" aria-label="移動到相鄰全景"></div>
       <p class="controls">拖曳旋轉視角 · WASD 平移視點</p>
+      <aside class="minimap" id="minimap" aria-label="拍攝點小地圖" hidden>
+        <div class="minimap-header">
+          <h2>拍攝路線</h2>
+          <a id="minimap-current" target="_blank" rel="noopener noreferrer" hidden>在地圖查看目前位置</a>
+        </div>
+        <canvas width="288" height="176" role="img" aria-label="拍攝路線"></canvas>
+        <div class="minimap-footer">
+          <span id="minimap-status" hidden>底圖未完整載入</span>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+        </div>
+      </aside>
     </section>
     <footer>
       <div class="position"><span>目前位置</span><strong id="current">—</strong></div>

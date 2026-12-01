@@ -11,7 +11,7 @@ from scripts import prepare_web
 
 
 REPO = Path(__file__).resolve().parents[1]
-VIEWER_FILES = ("index.html", "style.css", "viewer.js", "panorama.js", "depth-png.js")
+VIEWER_FILES = ("index.html", "style.css", "viewer.js", "panorama.js", "depth-png.js", "minimap.js")
 
 
 def build_site(output, graph_path=None):
@@ -34,7 +34,7 @@ def build_site(output, graph_path=None):
 
         if graph_path is None:
             synthetic = work / "synthetic"
-            generate(synthetic, 1024)
+            generate(synthetic, 4096)
             graph_path = synthetic / "graph.json"
         graph = export_bundle(graph_path, site / "data")
         site.rename(output)

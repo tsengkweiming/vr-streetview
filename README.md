@@ -49,6 +49,8 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 從 `177686610903880` 出發，依序選擇 `498305771317618`（約 9.5 m）與 `5471160326259215`（約 8.7 m）。匯出器限制每個全景包大小為 2 MB，並保留來源與授權欄位。瀏覽器初次載入起點及相鄰節點。
 
+小地圖依本機導航圖中的 Mapillary 拍攝點經緯度繪出路線，抵達下一個節點時同步更新目前位置。可從「在地圖查看目前位置」開啟該拍攝點。全景影像、深度與導航資料留在本機。連線時會載入 OpenStreetMap 底圖，圖磚無法載入時仍會顯示路線、節點與目前位置。 [OpenStreetMap 授權](https://www.openstreetmap.org/copyright)
+
 桌面 Chrome 已驗證三節點可連續導航。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
 
 ### 裝置模式
@@ -59,7 +61,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 ### GitHub Pages 打包
 
-執行以下指令產生 `web/dist/`。預設會內建三節點合成場景，並把固定版本的瀏覽器套件與授權放在同一個靜態目錄。
+執行以下指令產生 `web/dist/`。預設重新渲染三節點合成場景的色彩全景至 4096×2048，深度維持 1024×512 的 16-bit PNG。固定版本的瀏覽器套件與授權也會放在同一個靜態目錄。
 
 ```powershell
 python -m pip install -r pipeline/requirements.txt
@@ -70,7 +72,7 @@ python -m scripts.build_pages
 
 公開展示倉庫 `vr-streetview-demo` 只包含靜態合成成品。GitHub Pages 從 `main` 分支根目錄 `/` 發布，根目錄的 `.nojekyll` 讓 Pages 直接提供靜態檔案。上方打包指令可在私有程式倉庫執行，秋葉原實景可依本機預覽步驟重建。
 
-已在公開 HTTPS 頁面走完合成測試點 1 → 2 → 3。頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。
+先前的公開 HTTPS 驗收走完了合成測試點 1 → 2 → 3。當時頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。
 
 ## 取得 Mapillary 全景
 
@@ -121,7 +123,8 @@ if ($build.ExitCode -ne 0) { throw 'Unity 建置失敗，請檢查 data/unity-bu
 
 | 場景 | 量測項目 | 結果 |
 | --- | --- | --- |
-| 公開合成展示 | 每景 JPG、深度 PNG 與位姿檔總大小 | 89,554–95,326 bytes |
+| 合成展示（原 1024×512 色彩基準） | 每景 JPG、深度 PNG 與位姿檔總大小 | 89,554–95,326 bytes |
+| 合成展示（4096×2048 色彩） | 每景 JPG、深度 PNG 與位姿檔總大小 | 344,884–371,193 bytes |
 | 本機秋葉原 | DAP 尺度擬合 | 19 個節點中 1 個直接擬合，該點 RMSE 1.116 m；其餘 18 個借用參數並標記低信心 |
 | 本機秋葉原（桌面基準） | 單景提交網格與幀間隔 | 65,024 個三角形，幀間隔中位數 8.3 ms、第 95 百分位 8.5 ms |
 | 本機秋葉原（桌面基準） | 三節點過渡 | 兩段各約 0.8 秒，236 幀取樣中未見黑屏，另一次 GPU 取樣峰值 18.22 ms |

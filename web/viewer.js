@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import { loadFrame, panoramaBackdrop, releaseFrame, setBlend, updateBackdrop, worldPosition } from './panorama.js';
+import { createMinimap } from './minimap.js';
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
@@ -90,6 +91,7 @@ async function start() {
   const graphResponse = await fetch(new URL('graph.json', root));
   if (!graphResponse.ok) throw new Error('找不到街景資料包');
   const graph = graphFrom(await graphResponse.json());
+  const updateMinimap = createMinimap(document.querySelector('#minimap'), graph);
   const cache = new Map();
   let active;
   let travel;
@@ -136,7 +138,9 @@ async function start() {
   }
 
   function refreshNavigation() {
-    position.textContent = idLabel(active.node);
+    const label = idLabel(active.node);
+    position.textContent = label;
+    updateMinimap?.(active.node, label);
     attribution.replaceChildren(document.createTextNode(graph.attribution ?? ''));
     if (active.node.creator) {
       safeLink(active.node.creator, `https://www.mapillary.com/app/?username=${encodeURIComponent(active.node.creator)}`);

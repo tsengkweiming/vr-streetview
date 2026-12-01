@@ -17,8 +17,8 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 100vh
   overflow: hidden;
   background: linear-gradient(145deg, #1d3037, #0e1a20);
 }
-#view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-#view canvas:active { cursor: grabbing; }
+#view > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view > canvas:active { cursor: grabbing; }
 .toolbar {
   position: absolute;
   z-index: 2;
@@ -30,6 +30,25 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 100vh
   gap: .5rem;
   pointer-events: none;
 }
+.minimap {
+  position: absolute;
+  z-index: 2;
+  right: clamp(.75rem, 2vw, 1.5rem);
+  bottom: 3.9rem;
+  width: min(18rem, 55%);
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 .4rem 1.2rem rgba(0, 0, 0, .22);
+}
+.minimap-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .6rem; padding: .35rem .6rem; }
+.minimap h2 { margin: 0; font-size: .83rem; }
+.minimap a { color: #b7ebde; font-size: .72rem; }
+.minimap canvas { display: block; width: 100%; height: auto; }
+.minimap-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .2rem .5rem; padding: .2rem .6rem; font-size: .7rem; }
+.minimap-footer a { font-size: inherit; }
+.stereo .minimap { display: none; }
 .title, .modes, .controls, .status { border: 1px solid var(--border); background: var(--panel); }
 .title { padding: .65rem .85rem; display: flex; align-items: center; gap: .6rem; border-radius: .7rem; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; }

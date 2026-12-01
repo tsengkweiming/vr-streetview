@@ -14,10 +14,10 @@ FAR_PLANE = 120.0
 ROTATION = [math.pi / 2, 0, 0]
 
 
-def ray_directions(width):
+def ray_directions(width, rows=slice(None)):
     height = width // 2
     horizontal = ((np.arange(width) + 0.5) / width - 0.5) * math.tau
-    vertical = ((np.arange(height) + 0.5) / height - 0.5) * math.pi
+    vertical = ((np.arange(height)[rows] + 0.5) / height - 0.5) * math.pi
     yaw, pitch = np.meshgrid(horizontal, vertical)
     tangent = np.cos(pitch)
     return np.stack((tangent * np.sin(yaw), tangent * np.cos(yaw), -np.sin(pitch)), axis=-1)
@@ -88,14 +88,23 @@ def trace_street(directions, camera):
     return np.asarray(rgb[..., ::-1], dtype=np.uint8), depth.astype(np.float32)
 
 
+def render_panorama(width, camera):
+    height = width // 2
+    image = np.empty((height, width, 3), dtype=np.uint8)
+    depth = np.empty((height, width), dtype=np.float32)
+    for start in range(0, height, 128):
+        rows = slice(start, start + 128)
+        image[rows], depth[rows] = trace_street(ray_directions(width, rows), camera)
+    return image, depth
+
+
 def generate(output, width):
-    directions = ray_directions(width)
     nodes = []
     for index, north in enumerate((0, 7, 14)):
         image_id = f"sample-{index + 1}"
         folder = output / "panos" / image_id
         camera = np.array((0, north, CAMERA_HEIGHT))
-        image, depth = trace_street(directions, camera)
+        image, depth = render_panorama(width, camera)
         write_image(folder / "image.jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 88])
         write_depth(folder / "depth.exr", depth)
         write_image(folder / "sky.png", (depth >= FAR_PLANE).astype(np.uint8) * 255)
