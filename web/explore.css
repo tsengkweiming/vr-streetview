@@ -1,0 +1,65 @@
+.explore a { color: #b7ebde; }
+.explore [hidden] { display: none; }
+.explore-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--border);
+}
+.explore-header h1 { font-size: 1.3rem; }
+.explore-layout {
+  display: grid;
+  grid-template: auto / minmax(17rem, 1fr) minmax(0, 1.7fr);
+  gap: 1rem;
+  min-height: 0;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+}
+.search-panel, .results {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--panel);
+}
+#pick-map { height: clamp(19rem, 45vh, 33rem); background: #243a43; }
+.explore .leaflet-container a { color: #175778; }
+.explore #map-error { margin: .75rem; }
+#location {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: .65rem;
+  padding: .85rem;
+  align-items: end;
+}
+#location label { display: grid; gap: .25rem; min-width: 0; font-size: .85rem; }
+#location input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  background: #17262d;
+  padding: .45rem;
+  color: inherit;
+  font: inherit;
+}
+#location button { white-space: nowrap; }
+.provider-settings { grid-column: 1 / -1; color: #c5d7d6; font-size: .85rem; }
+.provider-settings summary { cursor: pointer; }
+.provider-settings label { margin-top: .45rem; }
+.result-heading { padding: .75rem 1rem; }
+.result-heading p { margin: 0; }
+.pano-stage {
+  height: clamp(15rem, 53vh, 38rem);
+  background: #17282f;
+  border-block: 1px solid var(--border);
+}
+.pano-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.pano-stage canvas:active { cursor: grabbing; }
+.pano-credit { display: grid; gap: .25rem; padding: .75rem 1rem; font-size: .85rem; }
+.pano-credit small { color: #a8bcbd; }
+@media (max-width: 50rem) {
+  .explore-layout { grid-template: auto / minmax(0, 1fr); }
+  #pick-map { height: 17rem; }
+  .pano-stage { height: clamp(15rem, 48svh, 26rem); }
+}

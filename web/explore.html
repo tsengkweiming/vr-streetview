@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>地圖找全景｜立體街景</title>
+  <link rel="stylesheet" href="./vendor/leaflet.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./explore.css">
+  <script src="./vendor/leaflet.js" defer></script>
+  <script type="module" src="./explore.js"></script>
+</head>
+<body class="explore">
+  <header class="explore-header">
+    <h1>地圖找全景</h1>
+    <a href="./">三節點展示</a>
+  </header>
+  <main class="explore-layout">
+    <section class="search-panel" aria-label="搜尋地點">
+      <div id="pick-map" aria-label="選點地圖"></div>
+      <p id="map-error" hidden>地圖未載入，可輸入座標查詢。</p>
+      <form id="location" autocomplete="off">
+        <label>緯度<input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal" required></label>
+        <label>經度<input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal" required></label>
+        <button type="submit">找全景</button>
+        <details class="provider-settings">
+          <summary>加入 Mapillary 來源</summary>
+          <label>Mapillary Client Token<input id="mapillary-token" type="password" spellcheck="false" autocomplete="off"></label>
+          <small>選填。這次開啟頁面期間使用。</small>
+        </details>
+      </form>
+    </section>
+    <section class="results" aria-label="全景查詢結果">
+      <div class="result-heading">
+        <p id="search-status" role="status">點選地圖或輸入座標，查找 50 公尺內的全景。</p>
+      </div>
+      <div id="pano-stage" class="pano-stage"></div>
+      <div id="pano-credit" class="pano-credit" hidden>
+        <span id="photo-position"></span>
+        <span><a id="photo-source" target="_blank" rel="noopener noreferrer"></a> · <a id="photo-license" target="_blank" rel="noopener noreferrer"></a></span>
+        <small>拖曳或使用方向鍵旋轉視角</small>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

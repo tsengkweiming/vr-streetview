@@ -37,6 +37,12 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 開啟本機預覽，拖曳旋轉視角。點選畫面取得焦點後，按住 `A` 或 `D` 在目前節點向左或向右平移，觀察近處物體與較遠立面的相對位移。點選路面標記或下方的相鄰節點按鈕可沿導航圖移動。 [本機預覽](http://127.0.0.1:4183/)
 
+### 地圖找全景
+
+從首頁選擇 **地圖找全景**，或在同一台本機伺服器開啟 `./explore.html`。點選地圖或輸入經緯度，瀏覽器會查詢 KartaView 和 Wikimedia Commons，搜尋 50 公尺內的 360° 影像。展開 **加入 Mapillary 來源** 可輸入自己的 Client Token，在這次開啟頁面期間加入 Mapillary 查詢。 [本機全景查詢](http://127.0.0.1:4183/explore.html)
+
+找到影像時可旋轉視角瀏覽，地圖會標示實際拍攝位置。頁面分別回報範圍內查無全景、來源暫時無法查詢及影像無法開啟。可用紐約時報廣場 `40.7580, -73.9855` 測試，結果取決於來源當時的覆蓋與可用性。此原型提供單張全景瀏覽，路線與深度重建使用後續建置流程。
+
 ### 秋葉原三節點路線
 
 依重建文件取得 Mapillary 全景、推論深度並完成公尺尺度校正。已有 `data/mapillary/graph.json` 與該圖各節點的校正深度時，執行以下命令將實景資料匯出到 Web 預覽。 [東京路線重建](docs/demo-route.md)
@@ -59,7 +65,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 - **iPhone Safari**的 Cardboard 模式透過網頁按鈕請求方向感測器權限，以 3DoF 旋轉觀看左右分割畫面。
 - **Quest Browser**的 WebXR 模式以 **進入 VR** 按鈕啟動，支援相容裝置提供的頭部位置追蹤。
 
-### GitHub Pages 打包
+### GitHub Pages 打包與部署
 
 執行以下指令產生 `web/dist/`。預設重新渲染三節點合成場景的色彩全景至 4096×2048，深度維持 1024×512 的 16-bit PNG。固定版本的瀏覽器套件與授權也會放在同一個靜態目錄。
 
@@ -70,9 +76,9 @@ python -m scripts.build_pages
 
 打包已取得公開使用許可的實景時，可加上 `--graph <校正後的 graph.json> --output <新的打包目錄>`。打包器會再匯出 Web 用的影像、深度和必要的位姿資料。
 
-公開展示倉庫 `vr-streetview-demo` 只包含靜態合成成品。GitHub Pages 從 `main` 分支根目錄 `/` 發布，根目錄的 `.nojekyll` 讓 Pages 直接提供靜態檔案。上方打包指令可在私有程式倉庫執行，秋葉原實景可依本機預覽步驟重建。
+在本倉庫的 **Settings → Pages** 將發布來源設定為 **GitHub Actions**，再到 **Actions → Deploy Web demo to GitHub Pages**，從預設分支手動執行工作流程。工作流程會執行 Python 和 JavaScript 測試、產生三節點合成場景，並發布含地圖查詢頁的 `web/dist/`。秋葉原實景資料可依本機預覽步驟重建。 [本倉庫的 Pages 部署目的地](https://tsengkweiming.github.io/vr-streetview/)
 
-先前的公開 HTTPS 驗收走完了合成測試點 1 → 2 → 3。當時頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。
+獨立展示倉庫曾通過公開 HTTPS 的合成測試點 1 → 2 → 3 驗收，頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。 [獨立合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
 
 ## 取得 Mapillary 全景
 

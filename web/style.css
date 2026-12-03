@@ -54,6 +54,8 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 100vh
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 .viewfinder { width: .82rem; height: .82rem; border: 2px solid var(--teal); border-radius: .23rem; flex: none; }
 .modes { display: flex; gap: .4rem; padding: .35rem; border-radius: .7rem; pointer-events: auto; }
+.modes .mode-link { align-self: center; padding: .15rem .4rem; color: #b7ebde; white-space: nowrap; font-size: .85rem; }
+.stereo .mode-link { display: none; }
 button {
   padding: .48rem .72rem;
   border: 1px solid var(--border);
