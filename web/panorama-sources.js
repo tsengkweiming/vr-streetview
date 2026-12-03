@@ -26,7 +26,7 @@ function endpoint(base, params) {
 
 async function nearbyKartaView(point, radius, read) {
   const result = await read(endpoint('https://api.kartaview.org/2.0/photo/', {
-    lat: point.lat, lng: point.lon, radius,
+    lat: point.lat, lng: point.lon, radius: Math.min(500, radius),
   }));
   if (result.status?.httpCode && Number(result.status.httpCode) !== 200 ||
       !Array.isArray(result.result?.data)) throw new Error('Unexpected KartaView response');
@@ -85,13 +85,41 @@ function searchBoxes({ lat, lon }, radius) {
   return [[west, south, east, north]];
 }
 
-async function nearbyMapillary(point, radius, token, read) {
-  const results = await Promise.all(searchBoxes(point, radius).map((box) => read(
-    endpoint('https://graph.mapillary.com/images', {
-      bbox: box.join(','), is_pano: 'true', limit: '100', access_token: token,
-      fields: 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator',
-    })
-  )));
+async function nearbyPanoramax(point, radius, read) {
+  const results = await Promise.all(searchBoxes(point, radius).map((box) =>
+    read(endpoint('https://api.panoramax.xyz/api/search', { bbox: box.join(','), limit: '100' }))
+  ));
+  return results.flatMap((result) => {
+    if (!Array.isArray(result.features)) throw new Error('Unexpected Panoramax response');
+    return result.features.flatMap((photo) => {
+      const properties = photo.properties;
+      if (photo.geometry?.type !== 'Point' ||
+          Number(properties?.['pers:interior_orientation']?.field_of_view) !== 360 ||
+          !properties.license) return [];
+      const [lon, lat] = photo.geometry.coordinates ?? [];
+      return [{
+        provider: 'Panoramax', id: photo.id, lat: numeric(lat), lon: numeric(lon),
+        image: photo.assets?.hd?.href ?? photo.assets?.sd?.href,
+        source: photo.links?.find((link) => link.rel === 'self')?.href,
+        creator: properties['geovisio:producer'] ||
+          photo.providers?.find((provider) => provider.roles?.includes('producer'))?.name || 'Panoramax contributors',
+        license: properties.license,
+        licenseUrl: photo.links?.find((link) => link.rel === 'license')?.href,
+      }];
+    });
+  });
+}
+
+async function nearbyMapillary(point, radius, token, mapillaryEndpoint, read) {
+  const results = await Promise.all(searchBoxes(point, radius).map((box) => {
+    const bbox = box.join(',');
+    return read(token
+      ? endpoint('https://graph.mapillary.com/images', {
+        bbox, is_pano: 'true', limit: '100', access_token: token,
+        fields: 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator',
+      })
+      : endpoint(mapillaryEndpoint, { bbox }));
+  }));
   return results.flatMap((result) => {
     if (!Array.isArray(result.data)) throw new Error('Unexpected Mapillary response');
     return result.data.flatMap((photo) => {
@@ -116,7 +144,9 @@ export function httpsUrl(value) {
   }
 }
 
-export async function findPanoramas(point, { radius = 50, token = '', signal, fetcher = fetch } = {}) {
+export async function findPanoramas(point, {
+  radius = 50, token = '', mapillaryEndpoint, signal, fetcher = fetch,
+} = {}) {
   if (!Number.isFinite(point.lat) || Math.abs(point.lat) > 90 || !Number.isFinite(point.lon) ||
       !Number.isInteger(radius) || radius < 1 || radius > 1000) throw new RangeError('Invalid panorama search');
   point = { lat: point.lat, lon: wrapLongitude(point.lon) };
@@ -131,8 +161,9 @@ export async function findPanoramas(point, { radius = 50, token = '', signal, fe
   const providers = [
     ['KartaView', nearbyKartaView(point, radius, read)],
     ['Wikimedia Commons', nearbyCommons(point, radius, read)],
+    ['Panoramax', nearbyPanoramax(point, radius, read)],
   ];
-  if (token) providers.push(['Mapillary', nearbyMapillary(point, radius, token, read)]);
+  if (token || mapillaryEndpoint) providers.push(['Mapillary', nearbyMapillary(point, radius, token, mapillaryEndpoint, read)]);
   const results = await Promise.allSettled(providers.map(([, pending]) => pending));
   signal?.throwIfAborted();
   const candidates = [];

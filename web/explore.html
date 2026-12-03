@@ -17,7 +17,15 @@
   </header>
   <main class="explore-layout">
     <section class="search-panel" aria-label="搜尋地點">
+      <div class="sample-places">
+        <span>直接試看</span>
+        <button type="button" data-sample="taipei" data-lat="25.035273" data-lon="121.563127">台北 101 周邊</button>
+        <button type="button" data-sample="tokyo" data-lat="35.724675" data-lon="139.686388">東京常盤莊紀念碑</button>
+        <button type="button" data-sample="times-square" data-lat="40.758032" data-lon="-73.985538">紐約時報廣場</button>
+        <button type="button" data-sample="san-diego" data-lat="32.990515" data-lon="-117.135615">聖地牙哥步道</button>
+      </div>
       <div id="pick-map" aria-label="選點地圖"></div>
+      <button id="nearby-search" type="button">找地圖中央附近的全景</button>
       <p id="map-error" hidden>地圖未載入，可輸入座標查詢。</p>
       <form id="location" autocomplete="off">
         <label>緯度<input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal" required></label>
@@ -28,17 +36,21 @@
           <label>Mapillary Client Token<input id="mapillary-token" type="password" spellcheck="false" autocomplete="off"></label>
           <small>選填。這次開啟頁面期間使用。</small>
         </details>
+        <small id="local-source" class="provider-settings" hidden>已加入本機 Mapillary 來源。</small>
       </form>
     </section>
     <section class="results" aria-label="全景查詢結果">
       <div class="result-heading">
-        <p id="search-status" role="status">點選地圖或輸入座標，查找 50 公尺內的全景。</p>
+        <p id="search-status" role="status">可先試看已知拍攝點，或點地圖查附近的全景。</p>
+        <button id="explore-cardboard" type="button" aria-pressed="false" disabled>Cardboard</button>
       </div>
+      <ul id="nearby-results" aria-label="可選的附近全景" hidden></ul>
+      <p id="cardboard-note" role="status" hidden></p>
       <div id="pano-stage" class="pano-stage"></div>
       <div id="pano-credit" class="pano-credit" hidden>
         <span id="photo-position"></span>
         <span><a id="photo-source" target="_blank" rel="noopener noreferrer"></a> · <a id="photo-license" target="_blank" rel="noopener noreferrer"></a></span>
-        <small>拖曳或使用方向鍵旋轉視角</small>
+        <small class="photo-controls">拖曳或使用方向鍵旋轉視角</small>
       </div>
     </section>
   </main>

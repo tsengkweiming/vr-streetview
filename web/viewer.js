@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { loadFrame, panoramaBackdrop, releaseFrame, setBlend, updateBackdrop, worldPosition } from './panorama.js';
 import { createMinimap } from './minimap.js';
+import { renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
@@ -85,6 +86,7 @@ async function start() {
   scene.add(rig);
   const stereo = new THREE.StereoCamera();
   stereo.aspect = .5;
+  const orientation = trackOrientation(camera);
   const backdrop = panoramaBackdrop();
   scene.add(backdrop);
 
@@ -100,8 +102,6 @@ async function start() {
   let pitch = 0;
   let isCardboard = false;
   let pointer;
-  let baseDeviceRotation;
-  let baseViewRotation;
   const keys = new Set();
   const move = new THREE.Vector3();
   const lean = new THREE.Vector3();
@@ -203,22 +203,6 @@ async function start() {
     if (!renderer.xr.isPresenting) renderer.setSize(width, height, false);
   }
 
-  function orientDevice(event) {
-    if (!isCardboard || event.alpha == null || event.beta == null || event.gamma == null) return;
-    const { alpha, beta, gamma } = event;
-    const deg = Math.PI / 180;
-    const euler = new THREE.Euler(beta * deg, alpha * deg, -gamma * deg, 'YXZ');
-    const device = new THREE.Quaternion().setFromEuler(euler)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1),
-        -(window.screen.orientation?.angle ?? window.orientation ?? 0) * deg));
-    if (!baseDeviceRotation) {
-      baseDeviceRotation = device.clone().invert();
-      baseViewRotation = camera.quaternion.clone();
-    }
-    camera.quaternion.copy(baseViewRotation).multiply(baseDeviceRotation).multiply(device);
-  }
-
   renderer.domElement.addEventListener('pointerdown', (event) => {
     pointer = { x: event.clientX, y: event.clientY };
     renderer.domElement.focus({ preventScroll: true });
@@ -240,24 +224,19 @@ async function start() {
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => keys.clear());
-  window.addEventListener('deviceorientation', orientDevice);
   new ResizeObserver(fitViewport).observe(view);
 
   cardboardButton.addEventListener('click', async () => {
     if (!isCardboard) {
       try {
-        if (!window.DeviceOrientationEvent) throw new Error('裝置未提供方向感測器');
-        if (typeof DeviceOrientationEvent.requestPermission === 'function' &&
-            await DeviceOrientationEvent.requestPermission() !== 'granted') {
-          throw new Error('需允許方向感測器才能啟用 Cardboard');
-        }
-        baseDeviceRotation = undefined;
+        await requestOrientation();
+        orientation.start();
         lean.set(0, 0, 0);
       } catch (error) {
         message(error.message);
         return;
       }
-    }
+    } else orientation.stop();
     isCardboard = !isCardboard;
     document.body.classList.toggle('stereo', isCardboard);
     cardboardButton.textContent = isCardboard ? '離開 Cardboard' : 'Cardboard';
@@ -339,17 +318,7 @@ async function start() {
     }
 
     if (isCardboard && !renderer.xr.isPresenting) {
-      stereo.update(camera);
-      const middle = Math.floor(width / 2);
-      renderer.setScissorTest(true);
-      renderer.setScissor(0, 0, middle, height);
-      renderer.setViewport(0, 0, middle, height);
-      renderer.render(scene, stereo.cameraL);
-      renderer.setScissor(middle, 0, width - middle, height);
-      renderer.setViewport(middle, 0, width - middle, height);
-      renderer.render(scene, stereo.cameraR);
-      renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, width, height);
+      renderSplit(renderer, scene, camera, stereo, width, height);
     } else {
       renderer.render(scene, camera);
     }

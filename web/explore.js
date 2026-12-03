@@ -1,7 +1,9 @@
 import * as THREE from './vendor/three.module.js';
 import { findPanoramas, wrapLongitude } from './panorama-sources.js';
+import { renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
 
 const radius = 50;
+const nearbyRadius = 1000;
 const form = document.querySelector('#location');
 const latitude = document.querySelector('#latitude');
 const longitude = document.querySelector('#longitude');
@@ -12,11 +14,17 @@ const position = document.querySelector('#photo-position');
 const source = document.querySelector('#photo-source');
 const license = document.querySelector('#photo-license');
 const token = document.querySelector('#mapillary-token');
+const nearby = document.querySelector('#nearby-results');
+const nearbySearch = document.querySelector('#nearby-search');
+const cardboard = document.querySelector('#explore-cardboard');
+const cardboardNote = document.querySelector('#cardboard-note');
+const localMapillary = getLocalMapillary();
 const L = window.L;
 let map;
 let markers;
 let pending;
 let viewer;
+let photoMarker;
 
 if (L) {
   map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 14);
@@ -26,7 +34,12 @@ if (L) {
   }).addTo(map);
   markers = L.layerGroup().addTo(map);
   map.on('click', ({ latlng }) => select({ lat: latlng.lat, lon: latlng.lng }));
+  nearbySearch.addEventListener('click', () => {
+    const { lat, lng } = map.getCenter();
+    select({ lat, lon: lng }, true);
+  });
 } else {
+  nearbySearch.hidden = true;
   document.querySelector('#pick-map').hidden = true;
   document.querySelector('#map-error').hidden = false;
 }
@@ -34,40 +47,127 @@ if (L) {
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   const point = { lat: latitude.valueAsNumber, lon: longitude.valueAsNumber };
-  map?.setView([point.lat, point.lon], Math.max(14, map.getZoom()));
-  select(point);
+  centerAndSelect(point);
 });
 
-function mark(point, color, label) {
-  if (!markers) return;
-  L.circleMarker([point.lat, point.lon], { radius: 7, color, fillOpacity: .75 })
-    .bindTooltip(label).addTo(markers);
+for (const button of document.querySelectorAll('[data-sample]')) {
+  button.addEventListener('click', () => centerAndSelect({
+    lat: Number(button.dataset.lat), lon: Number(button.dataset.lon),
+  }));
 }
 
-async function select({ lat, lon }) {
+function centerAndSelect(point) {
+  map?.setView([point.lat, point.lon], Math.max(16, map.getZoom()));
+  select(point);
+}
+
+async function getLocalMapillary() {
+  if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
+  try {
+    const response = await fetch('./api/mapillary/status', { signal: AbortSignal.timeout(2000) });
+    if (response.ok && (await response.json()).available === true) {
+      document.querySelector('#local-source').hidden = false;
+      return new URL('./api/mapillary/panoramas', location.href);
+    }
+  } catch {
+    // Plain static previews can still use the browser providers.
+  }
+}
+
+function mark(point, color, label, action) {
+  if (!markers) return;
+  const marker = L.circleMarker([point.lat, point.lon], { radius: 7, color, fillOpacity: .75, bubblingMouseEvents: false })
+    .bindTooltip(label).addTo(markers);
+  if (action) marker.on('click', action);
+  return marker;
+}
+
+function beginRequest() {
+  pending?.abort();
+  pending = new AbortController();
+  photoMarker?.remove();
+  if (cardboard.getAttribute('aria-pressed') === 'true') setCardboard(false);
+  credit.hidden = true;
+  cardboard.disabled = true;
+  viewer?.clear();
+  return pending.signal;
+}
+
+function showNearby(point, candidates, unavailable) {
+  const visible = candidates.slice(0, 12);
+  for (const candidate of visible) {
+    const label = `${Math.round(candidate.distance)} 公尺 · ${candidate.provider}`;
+    const selectCandidate = () => loadPanorama([candidate], unavailable, beginRequest());
+    mark(candidate, '#2781c2', label, selectCandidate);
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', selectCandidate);
+    item.append(button);
+    nearby.append(item);
+  }
+  nearby.hidden = !visible.length;
+  if (map && visible.length) {
+    const bounds = L.latLngBounds([point, ...visible].map(({ lat, lon }) => [lat, lon]));
+    if (bounds.getEast() - bounds.getWest() < 180 && !map.getBounds().contains(bounds)) {
+      map.fitBounds(bounds, { maxZoom: 17, padding: [20, 20] });
+    }
+  }
+}
+
+function unavailableText(unavailable) {
+  return unavailable.length ? `（暫時無法查詢 ${unavailable.join('、')}）` : '';
+}
+
+async function select({ lat, lon }, wider = false) {
   const point = { lat: Number(lat.toFixed(6)), lon: Number(wrapLongitude(lon).toFixed(6)) };
   latitude.value = point.lat;
   longitude.value = point.lon;
-  pending?.abort();
-  pending = new AbortController();
-  const { signal } = pending;
-  const mapillaryToken = token.value.trim();
+  const signal = beginRequest();
   markers?.clearLayers();
   mark(point, '#0b7661', '選定位置');
-  credit.hidden = true;
-  viewer?.clear();
+  nearby.replaceChildren();
+  nearby.hidden = true;
   status.textContent = '正在查詢附近的 360° 全景…';
   try {
-    const { candidates, unavailable } = await findPanoramas(point, {
-      radius, token: mapillaryToken, signal,
-    });
-    const sourcesDown = unavailable.length ? `（暫時無法查詢 ${unavailable.join('、')}）` : '';
-    if (!candidates.length) {
-      status.textContent = unavailable.length === (mapillaryToken ? 3 : 2)
-        ? `目前無法查詢全景${sourcesDown}。`
-        : `${radius} 公尺內沒有查到 360° 全景${sourcesDown}。`;
-      return;
+    const options = { token: token.value.trim(), mapillaryEndpoint: await localMapillary, signal };
+    const providerCount = options.token || options.mapillaryEndpoint ? 4 : 3;
+    signal.throwIfAborted();
+    if (!wider) {
+      const exact = await findPanoramas(point, { ...options, radius });
+      if (exact.candidates.length) {
+        await loadPanorama(exact.candidates, exact.unavailable, signal);
+        return;
+      }
+      if (exact.unavailable.length === providerCount) {
+        status.textContent = `目前無法查詢全景${unavailableText(exact.unavailable)}。`;
+        return;
+      }
+      status.textContent = '50 公尺內沒查到全景，正在找附近的拍攝點…';
     }
+    const around = await findPanoramas(point, { ...options, radius: nearbyRadius });
+    showNearby(point, around.candidates, around.unavailable);
+    const info = unavailableText(around.unavailable);
+    status.textContent = around.candidates.length
+      ? `找到附近的全景。請點藍色標記或從清單選擇拍攝點${info}。`
+      : around.unavailable.length === providerCount
+        ? `目前無法查詢全景${info}。`
+        : `1 公里內未查到 360° 全景${info}。可改選其他地點。`;
+  } catch (error) {
+    showSearchError(error, signal);
+  }
+}
+
+function showSearchError(error, signal) {
+  if (!signal.aborted) status.textContent = error.message === 'WebGL'
+    ? '此瀏覽器無法啟用 WebGL。'
+    : '全景查詢遇到錯誤，請重試。';
+}
+
+async function loadPanorama(candidates, unavailable, signal) {
+  const sourcesDown = unavailableText(unavailable);
+  try {
     status.textContent = '已找到全景，正在載入影像…';
     for (const candidate of candidates.slice(0, 5)) {
       let photo;
@@ -80,18 +180,45 @@ async function select({ lat, lon }) {
       signal.throwIfAborted();
       viewer ??= createViewer(stage);
       viewer.show(photo);
-      mark(candidate, '#d68020', '拍攝位置');
+      photoMarker = mark(candidate, '#d68020', '拍攝位置');
       showCredit(candidate);
+      cardboard.disabled = false;
       status.textContent = `正在顯示 ${candidate.provider} 的 360° 全景${sourcesDown}。`;
       return;
     }
     status.textContent = `找到候選全景，但影像暫時無法開啟${sourcesDown}。`;
   } catch (error) {
-    if (!signal.aborted) status.textContent = error.message === 'WebGL'
-      ? '此瀏覽器無法啟用 WebGL。'
-      : '全景查詢遇到錯誤，請重試。';
+    showSearchError(error, signal);
   }
 }
+
+function setCardboard(enabled, track = false) {
+  document.body.classList.toggle('explore-cardboard', enabled);
+  cardboard.textContent = enabled ? '離開 Cardboard' : 'Cardboard';
+  cardboard.setAttribute('aria-pressed', String(enabled));
+  cardboardNote.hidden = !enabled;
+  viewer.setCardboard(enabled, track);
+}
+
+cardboard.addEventListener('click', async () => {
+  if (cardboard.getAttribute('aria-pressed') === 'true') {
+    setCardboard(false);
+    return;
+  }
+  const signal = pending.signal;
+  cardboard.disabled = true;
+  let track = false;
+  try {
+    await requestOrientation();
+    track = true;
+    cardboardNote.textContent = '請橫放手機並轉動。未收到方向資料時可拖曳。';
+  } catch (error) {
+    cardboardNote.textContent = `${error.message}，可拖曳旋轉視角。`;
+  }
+  if (signal.aborted) return;
+  setCardboard(true, track);
+  cardboard.disabled = false;
+});
 
 function showCredit(candidate) {
   let creator = candidate.creator;
@@ -132,6 +259,9 @@ function createViewer(container) {
   }
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(65, 1, .1, 20);
+  const stereo = new THREE.StereoCamera();
+  stereo.aspect = .5;
+  stereo.eyeSep = 0;
   const surface = new THREE.Mesh(
     new THREE.SphereGeometry(10, 48, 24).scale(-1, 1, 1),
     new THREE.MeshBasicMaterial(),
@@ -142,18 +272,26 @@ function createViewer(container) {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', '360 度全景，使用方向鍵旋轉視角');
   container.append(canvas);
-  let yaw = 0;
-  let pitch = 0;
+  let width = 1;
+  let height = 1;
+  let split = false;
+  let tracking = false;
   let drag;
+  const orientation = trackOrientation(camera, () => {
+    tracking = true;
+    cardboardNote.hidden = true;
+    draw();
+  });
 
   function draw() {
     if (!surface.material.map) return;
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
-    renderer.render(scene, camera);
+    if (split) renderSplit(renderer, scene, camera, stereo, width, height);
+    else renderer.render(scene, camera);
   }
 
   function resize() {
-    const { clientWidth: width, clientHeight: height } = container;
+    width = container.clientWidth;
+    height = container.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
@@ -162,8 +300,9 @@ function createViewer(container) {
   }
 
   function rotate(horizontal, vertical) {
-    yaw += horizontal;
-    pitch = THREE.MathUtils.clamp(pitch + vertical, -1.53, 1.53);
+    if (tracking) return;
+    const { x, y } = camera.rotation;
+    camera.rotation.set(THREE.MathUtils.clamp(x + vertical, -1.53, 1.53), y + horizontal, 0, 'YXZ');
     draw();
   }
   new ResizeObserver(resize).observe(container);
@@ -193,7 +332,7 @@ function createViewer(container) {
       texture.needsUpdate = true;
       surface.material.map = texture;
       surface.material.needsUpdate = true;
-      yaw = pitch = 0;
+      camera.rotation.set(0, 0, 0, 'YXZ');
       canvas.hidden = false;
       resize();
     },
@@ -201,6 +340,13 @@ function createViewer(container) {
       surface.material.map?.dispose();
       surface.material.map = null;
       canvas.hidden = true;
+    },
+    setCardboard(enabled, track) {
+      split = enabled;
+      tracking = false;
+      if (enabled && track) orientation.start();
+      else orientation.stop();
+      resize();
     },
   };
 }
