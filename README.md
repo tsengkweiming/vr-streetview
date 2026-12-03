@@ -2,7 +2,7 @@
 
 這個專案用 360° 街景影像重建可在瀏覽器探索的立體街區。Python 管線下載全景與 SfM 點雲、離線推論並校正深度，再匯出影像、16-bit 深度 PNG 和導航圖。three.js 由深度建立位移網格，呈現視點平移的視差，並用相鄰全景的深度重投影做連續過渡。
 
-可在瀏覽器從測試點 1 依序移動到測試點 2、3。 [三節點合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
+可在瀏覽器查找實景 360° 全景，或從合成測試點 1 依序移動到測試點 2、3。 [地圖找全景](https://tsengkweiming.github.io/vr-streetview/explore.html) · [三節點合成展示](https://tsengkweiming.github.io/vr-streetview/)
 
 ## 技術特色
 
@@ -80,7 +80,7 @@ python -m scripts.build_pages
 
 打包已取得公開使用許可的實景時，可加上 `--graph <校正後的 graph.json> --output <新的打包目錄>`。打包器會再匯出 Web 用的影像、深度和必要的位姿資料。
 
-在本倉庫的 **Settings → Pages** 將發布來源設定為 **GitHub Actions**，再到 **Actions → Deploy Web demo to GitHub Pages**，從預設分支手動執行工作流程。工作流程會執行 Python 和 JavaScript 測試、產生三節點合成場景，並發布含地圖查詢頁的 `web/dist/`。秋葉原實景資料可依本機預覽步驟重建。 [本倉庫的 Pages 部署目的地](https://tsengkweiming.github.io/vr-streetview/)
+本倉庫透過 GitHub Actions 發布 GitHub Pages。要重新部署，在 **Actions → Deploy Web demo to GitHub Pages** 從預設分支手動執行工作流程。工作流程會執行 Python 和 JavaScript 測試、產生三節點合成場景，並發布含地圖查詢頁的 `web/dist/`。秋葉原實景資料可依本機預覽步驟重建。 [本倉庫的 GitHub Pages](https://tsengkweiming.github.io/vr-streetview/)
 
 獨立展示倉庫曾通過公開 HTTPS 的合成測試點 1 → 2 → 3 驗收，頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。 [獨立合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
 
