@@ -1,3 +1,5 @@
+import { basemap, basemapAttribution } from './basemap.js';
+
 const tileSize = 256;
 const maxLatitude = 85.05112878;
 
@@ -34,6 +36,7 @@ export function createMinimap(panel, graph) {
   if (!context) return;
   const current = panel.querySelector('#minimap-current');
   const status = panel.querySelector('#minimap-status');
+  panel.querySelector('#minimap-attribution').innerHTML = basemapAttribution;
   const { width, height } = canvas;
   const xs = Array.from(points.values(), point => point.x);
   const ys = Array.from(points.values(), point => point.y);
@@ -56,7 +59,7 @@ export function createMinimap(panel, graph) {
   function draw() {
     context.fillStyle = '#dce8e4';
     context.fillRect(0, 0, width, height);
-    for (const { image, x, y } of tiles) context.drawImage(image, x, y);
+    for (const { image, x, y } of tiles) context.drawImage(image, x, y, tileSize, tileSize);
 
     context.beginPath();
     for (const { from, to } of graph.edges) {
@@ -103,14 +106,14 @@ export function createMinimap(panel, graph) {
         draw();
       };
       image.onerror = () => { status.hidden = false; };
-      image.src = `https://tile.openstreetmap.org/${zoom}/${wrapped}/${row}.png`;
+      image.src = basemap.replace('{z}', zoom).replace('{x}', wrapped).replace('{y}', row);
     }
   }
 
   return (node, label) => {
     active = points.get(node.id);
     current.hidden = !active;
-    canvas.setAttribute('aria-label', active ? `拍攝路線，目前位置 ${label}` : '拍攝路線');
+    canvas.setAttribute('aria-label', active ? `Capture route. Current location: ${label}` : 'Capture route');
     if (active) {
       const { latitude, longitude } = node;
       current.href = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=${zoom}/${latitude}/${longitude}`;

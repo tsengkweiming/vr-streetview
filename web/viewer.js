@@ -19,29 +19,31 @@ function message(text = '') {
   status.hidden = !text;
 }
 
+class ViewerError extends Error {}
+
 function graphFrom(value) {
   const validVector = (vector) => Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite);
   if (value.schema_version !== 1 || value.rotation_convention !== 'mapillary_angle_axis_world_to_camera_radians' ||
       !Array.isArray(value.nodes) || !Array.isArray(value.edges)) {
-    throw new Error('導航圖格式不符');
+    throw new ViewerError('The navigation graph has an unsupported format.');
   }
   const nodes = new Map();
   const adjacent = new Map();
   for (const node of value.nodes) {
     if (typeof node.id !== 'string' || nodes.has(node.id) || !validVector(node.enu) || !validVector(node.rotation)) {
-      throw new Error('導航圖包含無效的節點');
+      throw new ViewerError('The navigation graph contains an invalid panorama.');
     }
     nodes.set(node.id, node);
     adjacent.set(node.id, []);
   }
   for (const edge of value.edges) {
     if (!nodes.has(edge.from) || !nodes.has(edge.to) || edge.from === edge.to || !(edge.distance_m > 0)) {
-      throw new Error('導航圖包含無效的路徑');
+      throw new ViewerError('The navigation graph contains an invalid connection.');
     }
     adjacent.get(edge.from).push({ node: nodes.get(edge.to), distance: edge.distance_m });
     adjacent.get(edge.to).push({ node: nodes.get(edge.from), distance: edge.distance_m });
   }
-  if (!nodes.has(value.start_id)) throw new Error('導航圖缺少起點');
+  if (!nodes.has(value.start_id)) throw new ViewerError('The navigation graph is missing a starting panorama.');
   return { ...value, nodes, adjacent };
 }
 
@@ -61,7 +63,9 @@ function safeLink(text, href) {
 }
 
 function idLabel(node) {
-  return node.label ?? (/^sample-(\d+)$/.test(node.id) ? `測試點 ${node.id.slice(-1)}` : `全景 ${node.id}`);
+  const sample = /^sample-(\d+)$/.exec(node.id);
+  if (sample) return `Test Point ${sample[1]}`;
+  return node.label_en || `Panorama ${node.id}`;
 }
 
 async function start() {
@@ -69,13 +73,13 @@ async function start() {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch {
-    throw new Error('此裝置無法啟用 WebGL 2');
+    throw new ViewerError('WebGL 2 is unavailable on this device.');
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
   renderer.domElement.tabIndex = 0;
-  renderer.domElement.setAttribute('aria-label', '街景畫面');
+  renderer.domElement.setAttribute('aria-label', 'Street view');
   view.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -91,7 +95,7 @@ async function start() {
   scene.add(backdrop);
 
   const graphResponse = await fetch(new URL('graph.json', root));
-  if (!graphResponse.ok) throw new Error('找不到街景資料包');
+  if (!graphResponse.ok) throw new ViewerError('The street view data is unavailable.');
   const graph = graphFrom(await graphResponse.json());
   const updateMinimap = createMinimap(document.querySelector('#minimap'), graph);
   const cache = new Map();
@@ -147,8 +151,8 @@ async function start() {
     if (active.node.creator) {
       safeLink(active.node.creator, `https://www.mapillary.com/app/?username=${encodeURIComponent(active.node.creator)}`);
     }
-    safeLink('影像來源', active.node.source_url);
-    safeLink('授權', graph.license_url);
+    safeLink('Photo Source', active.node.source_url);
+    safeLink('License', graph.license_url);
     routes.replaceChildren();
     waypoints.replaceChildren();
     markers.length = 0;
@@ -160,7 +164,7 @@ async function start() {
       routes.append(button);
       const marker = document.createElement('button');
       marker.textContent = '•';
-      marker.setAttribute('aria-label', `前往${label}`);
+      marker.setAttribute('aria-label', `Go to ${label}`);
       marker.addEventListener('click', () => navigate(node));
       waypoints.append(marker);
       markers.push({ node, button: marker, location: worldPosition(node).add(new THREE.Vector3(0, -1.3, 0)) });
@@ -190,8 +194,8 @@ async function start() {
       scene.add(frame.mesh);
       travel = { frame, start: performance.now() };
       message();
-    } catch (error) {
-      message(error.message);
+    } catch {
+      message('Could not load this panorama.');
     } finally {
       pending = false;
     }
@@ -236,7 +240,7 @@ async function start() {
       fullscreen.exit();
     }
     document.body.classList.toggle('stereo', isCardboard);
-    cardboardButton.textContent = isCardboard ? '離開 Cardboard' : 'Cardboard';
+    cardboardButton.textContent = isCardboard ? 'Exit Cardboard' : 'Cardboard';
     cardboardButton.setAttribute('aria-pressed', String(isCardboard));
     fitViewport();
     message();
@@ -273,8 +277,8 @@ async function start() {
       try {
         const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['bounded-floor'] });
         await renderer.xr.setSession(session);
-      } catch (error) {
-        message(error.message);
+      } catch {
+        message('Could not start VR.');
       }
     });
     renderer.xr.addEventListener('sessionend', fitViewport);
@@ -348,6 +352,6 @@ async function start() {
 }
 
 start().catch((error) => {
-  message(error.message);
+  message(error instanceof ViewerError ? error.message : 'Could not load the street view.');
   cardboardButton.disabled = true;
 });

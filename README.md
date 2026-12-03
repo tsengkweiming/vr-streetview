@@ -2,7 +2,7 @@
 
 這個專案用 360° 街景影像重建可在瀏覽器探索的立體街區。Python 管線下載全景與 SfM 點雲、離線推論並校正深度，再匯出影像、16-bit 深度 PNG 和導航圖。three.js 由深度建立位移網格，呈現視點平移的視差，並用相鄰全景的深度重投影做連續過渡。
 
-可在瀏覽器查找實景 360° 全景，或從合成測試點 1 依序移動到測試點 2、3。 [地圖找全景](https://tsengkweiming.github.io/vr-streetview/explore.html) · [三節點合成展示](https://tsengkweiming.github.io/vr-streetview/)
+可在瀏覽器查找實景 360° 全景，或從合成測試點 1 依序移動到測試點 2、3。 [Find Panoramas](https://tsengkweiming.github.io/vr-streetview/explore.html) · [Three-Node Demo](https://tsengkweiming.github.io/vr-streetview/)
 
 ## 技術特色
 
@@ -39,15 +39,15 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 ### 地圖找全景
 
-準備瀏覽器相依套件後，從倉庫根目錄執行 `python -m scripts.serve_local --port 4186`。從首頁選擇 **地圖找全景** 或直接開啟查詢頁。四個已驗證的試看地點為 **台北 101 周邊**（`25.035273, 121.563127`）、**東京常盤莊紀念碑**（`35.724675, 139.686388`）、**紐約時報廣場**（`40.758032, -73.985538`）和 **聖地牙哥步道**（`32.990515, -117.135615`）。 [本機全景查詢](http://127.0.0.1:4186/explore.html)
+準備瀏覽器相依套件後，從倉庫根目錄執行 `python -m scripts.serve_local --port 4186`。從首頁選擇 **Find Panoramas** 或直接開啟查詢頁。四個已驗證的試看地點為 **Taipei 101 Area**（`25.035273, 121.563127`）、**Tokiwa-so Memorial, Tokyo**（`35.724675, 139.686388`）、**Times Square, New York**（`40.758032, -73.985538`）和 **San Diego Trail**（`32.990515, -117.135615`）。 [本機全景查詢](http://127.0.0.1:4186/explore.html)
 
-點地圖或輸入經緯度會先查指定位置 50 公尺內的 360° 影像。查無近點時，自動列出 1 公里內的候選拍攝點。**找地圖中央附近的全景** 可直接查較大範圍。從清單或藍色標記選擇候選影像後，頁面會標示實際拍攝位置。
+點地圖或輸入經緯度會先查指定位置 50 公尺內的 360° 影像。查無近點時，自動列出 1 公里內的候選拍攝點。**Search Near Map Center** 可直接查較大範圍。從清單或藍色標記選擇候選影像後，頁面會標示實際拍攝位置。
 
-查詢來源為 KartaView、Wikimedia Commons 和 Panoramax。KartaView 的搜尋半徑上限為 500 公尺，其餘來源會查到 1 公里。若本機環境已有 `MAPILLARY_ACCESS_TOKEN`，上述命令啟動的伺服器會在本機代為查詢 Mapillary。靜態頁面可自行在 **加入 Mapillary 來源** 輸入 Client Token，有效至此次開啟的頁面結束。結果取決於查詢時的資料覆蓋與服務狀態，頁面會分別顯示查無全景、來源暫時無法查詢和影像無法開啟。
+查詢來源為 KartaView、Wikimedia Commons 和 Panoramax。KartaView 的搜尋半徑上限為 500 公尺，其餘來源會查到 1 公里。若本機環境已有 `MAPILLARY_ACCESS_TOKEN`，上述命令啟動的伺服器會在本機代為查詢 Mapillary。靜態頁面可自行在 **Add Mapillary Source** 輸入 Client Token，有效至此次開啟的頁面結束。結果取決於查詢時的資料覆蓋與服務狀態，頁面會分別顯示查無全景、來源暫時無法查詢和影像無法開啟。
 
 在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，瀏覽器的分頁列與頁首仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
 
-若要從 iPhone 主畫面觀看，在 Safari 的分享選單選擇 **加入主畫面**，開啟 **打開為網頁 App** 後點 **加入**。從新圖像開啟網頁 App，載入全景後選擇 **Cardboard**。觀看完畢可點畫面上的 **離開 Cardboard**。 [Apple 的安裝步驟](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
+若要從 iPhone 主畫面觀看，在 Safari 依序點 **Share**、**Add to Home Screen**，開啟 **Open as Web App** 後點 **Add**。從主畫面的 **Street View** 圖示開啟網頁 App，載入全景後選擇 **Cardboard**。觀看完畢可點畫面上的 **Exit Cardboard**。 [Apple 的安裝步驟](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
 支援元素全螢幕的瀏覽器會在進入 Cardboard 時收到原生全螢幕請求。iPhone Safari 普通分頁的瀏覽器列由 Safari 控制，網頁 App 啟動後的實機顯示與退出操作仍待驗收。 [WebKit 元素全螢幕追蹤](https://bugs.webkit.org/show_bug.cgi?id=206854)
 
@@ -63,7 +63,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 從 `177686610903880` 出發，依序選擇 `498305771317618`（約 9.5 m）與 `5471160326259215`（約 8.7 m）。匯出器限制每個全景包大小為 2 MB，並保留來源與授權欄位。瀏覽器初次載入起點及相鄰節點。
 
-小地圖依本機導航圖中的 Mapillary 拍攝點經緯度繪出路線，抵達下一個節點時同步更新目前位置。可從「在地圖查看目前位置」開啟該拍攝點。全景影像、深度與導航資料留在本機。連線時會載入 OpenStreetMap 底圖，圖磚無法載入時仍會顯示路線、節點與目前位置。 [OpenStreetMap 授權](https://www.openstreetmap.org/copyright)
+小地圖依本機導航圖中的 Mapillary 拍攝點經緯度繪出路線，抵達下一個節點時同步更新目前位置。可從 **View Current Location on Map** 開啟該拍攝點。全景影像、深度與導航資料留在本機。連線時會載入 OpenStreetMap 底圖，圖磚無法載入時仍會顯示路線、節點與目前位置。 [OpenStreetMap 授權](https://www.openstreetmap.org/copyright)
 
 桌面 Chrome 已驗證三節點可連續導航。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
 
@@ -71,7 +71,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 - **桌面瀏覽器**使用滑鼠旋轉和鍵盤平移，檢查單全景視差與節點過渡。
 - **iPhone Safari**的 Cardboard 模式透過網頁按鈕請求方向感測器權限，以 3DoF 旋轉觀看左右分割畫面。
-- **Quest Browser**的 WebXR 模式以 **進入 VR** 按鈕啟動，支援相容裝置提供的頭部位置追蹤。
+- **Quest Browser**的 WebXR 模式以 **Enter VR** 按鈕啟動，支援相容裝置提供的頭部位置追蹤。
 
 ### GitHub Pages 打包與部署
 

@@ -1,6 +1,7 @@
 {
-  "name": "地圖找全景",
-  "short_name": "地圖全景",
+  "name": "Street View Explorer",
+  "short_name": "Street View",
+  "lang": "en",
   "id": "./explore.html",
   "scope": "./",
   "start_url": "./explore.html",

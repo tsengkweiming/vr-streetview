@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { findPanoramas, wrapLongitude } from './panorama-sources.js';
 import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
+import { basemap, basemapAttribution } from './basemap.js';
 
 const radius = 50;
 const nearbyRadius = 1000;
@@ -31,9 +32,9 @@ let cardboardSession = 0;
 
 if (L) {
   map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 14);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  L.tileLayer(basemap, {
     maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    attribution: basemapAttribution,
   }).addTo(map);
   markers = L.layerGroup().addTo(map);
   map.on('click', ({ latlng }) => select({ lat: latlng.lat, lon: latlng.lng }));
@@ -49,6 +50,11 @@ if (L) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (!latitude.validity.valid || !longitude.validity.valid) {
+    status.textContent = 'Enter a latitude between -90 and 90 and a longitude between -180 and 180.';
+    (latitude.validity.valid ? longitude : latitude).focus();
+    return;
+  }
   const point = { lat: latitude.valueAsNumber, lon: longitude.valueAsNumber };
   centerAndSelect(point);
 });
@@ -100,7 +106,7 @@ function beginRequest() {
 function showNearby(point, candidates, unavailable) {
   const visible = candidates.slice(0, 12);
   for (const candidate of visible) {
-    const label = `${Math.round(candidate.distance)} 公尺 · ${candidate.provider}`;
+    const label = `${Math.round(candidate.distance)} m · ${candidate.provider}`;
     const selectCandidate = () => loadPanorama([candidate], unavailable, beginRequest());
     mark(candidate, '#2781c2', label, selectCandidate);
     const item = document.createElement('li');
@@ -121,7 +127,7 @@ function showNearby(point, candidates, unavailable) {
 }
 
 function unavailableText(unavailable) {
-  return unavailable.length ? `（暫時無法查詢 ${unavailable.join('、')}）` : '';
+  return unavailable.length ? ` (could not reach ${unavailable.join(', ')})` : '';
 }
 
 async function select({ lat, lon }, wider = false) {
@@ -130,10 +136,10 @@ async function select({ lat, lon }, wider = false) {
   longitude.value = point.lon;
   const signal = beginRequest();
   markers?.clearLayers();
-  mark(point, '#0b7661', '選定位置');
+  mark(point, '#0b7661', 'Selected location');
   nearby.replaceChildren();
   nearby.hidden = true;
-  status.textContent = '正在查詢附近的 360° 全景…';
+  status.textContent = 'Searching for nearby 360° panoramas…';
   try {
     const options = { token: token.value.trim(), mapillaryEndpoint: await localMapillary, signal };
     const providerCount = options.token || options.mapillaryEndpoint ? 4 : 3;
@@ -145,19 +151,19 @@ async function select({ lat, lon }, wider = false) {
         return;
       }
       if (exact.unavailable.length === providerCount) {
-        status.textContent = `目前無法查詢全景${unavailableText(exact.unavailable)}。`;
+        status.textContent = `Panorama search is unavailable${unavailableText(exact.unavailable)}.`;
         return;
       }
-      status.textContent = '50 公尺內沒查到全景，正在找附近的拍攝點…';
+      status.textContent = 'No panorama found within 50 m. Looking for nearby capture points…';
     }
     const around = await findPanoramas(point, { ...options, radius: nearbyRadius });
     showNearby(point, around.candidates, around.unavailable);
     const info = unavailableText(around.unavailable);
     status.textContent = around.candidates.length
-      ? `找到附近的全景。請點藍色標記或從清單選擇拍攝點${info}。`
+      ? `Nearby panoramas found. Choose a blue marker or a capture point from the list${info}.`
       : around.unavailable.length === providerCount
-        ? `目前無法查詢全景${info}。`
-        : `1 公里內未查到 360° 全景${info}。可改選其他地點。`;
+        ? `Panorama search is unavailable${info}.`
+        : `No 360° panoramas found within 1 km${info}. Try another location.`;
   } catch (error) {
     showSearchError(error, signal);
   }
@@ -165,14 +171,14 @@ async function select({ lat, lon }, wider = false) {
 
 function showSearchError(error, signal) {
   if (!signal.aborted) status.textContent = error.message === 'WebGL'
-    ? '此瀏覽器無法啟用 WebGL。'
-    : '全景查詢遇到錯誤，請重試。';
+    ? 'This browser could not start WebGL.'
+    : 'Panorama search failed. Try again.';
 }
 
 async function loadPanorama(candidates, unavailable, signal) {
   const sourcesDown = unavailableText(unavailable);
   try {
-    status.textContent = '已找到全景，正在載入影像…';
+    status.textContent = 'Panorama found. Loading image…';
     for (const candidate of candidates.slice(0, 5)) {
       let photo;
       try {
@@ -184,14 +190,14 @@ async function loadPanorama(candidates, unavailable, signal) {
       signal.throwIfAborted();
       viewer ??= createViewer(stage);
       viewer.show(photo);
-      photoMarker = mark(candidate, '#d68020', '拍攝位置');
+      photoMarker = mark(candidate, '#d68020', 'Capture location');
       showCredit(candidate);
       cardboard.disabled = false;
       cardboardInstall.hidden = navigator.standalone !== false || document.fullscreenEnabled;
-      status.textContent = `正在顯示 ${candidate.provider} 的 360° 全景${sourcesDown}。`;
+      status.textContent = `Showing a 360° panorama from ${candidate.provider}${sourcesDown}.`;
       return;
     }
-    status.textContent = `找到候選全景，但影像暫時無法開啟${sourcesDown}。`;
+    status.textContent = `Panoramas were found. The images are temporarily unavailable${sourcesDown}.`;
   } catch (error) {
     showSearchError(error, signal);
   }
@@ -200,7 +206,7 @@ async function loadPanorama(candidates, unavailable, signal) {
 function setCardboard(enabled, track = false) {
   cardboardSession += 1;
   document.body.classList.toggle('explore-cardboard', enabled);
-  cardboard.textContent = enabled ? '離開 Cardboard' : 'Cardboard';
+  cardboard.textContent = enabled ? 'Exit Cardboard' : 'Cardboard';
   cardboard.setAttribute('aria-pressed', String(enabled));
   cardboardNote.hidden = !enabled;
   viewer.setCardboard(enabled, track);
@@ -213,7 +219,7 @@ cardboard.addEventListener('click', async () => {
     return;
   }
   const permission = requestOrientation();
-  cardboardNote.textContent = '請橫放手機並轉動。未收到方向資料時可拖曳。';
+  cardboardNote.textContent = 'Hold your phone sideways and turn to look around. Drag if motion controls are unavailable.';
   setCardboard(true);
   const session = cardboardSession;
   fullscreen.enter();
@@ -222,7 +228,7 @@ cardboard.addEventListener('click', async () => {
     if (session === cardboardSession) viewer.setCardboard(true, true);
   } catch (error) {
     if (session === cardboardSession) {
-      cardboardNote.textContent = `${error.message}，可拖曳旋轉視角。`;
+      cardboardNote.textContent = `${error.message}. Drag to look around.`;
     }
   }
 });
@@ -238,9 +244,9 @@ function showCredit(candidate) {
     template.innerHTML = creator;
     creator = template.content.textContent.trim() || candidate.provider;
   }
-  position.textContent = `拍攝點 ${candidate.lat.toFixed(6)}, ${candidate.lon.toFixed(6)} · 距選點 ${Math.round(candidate.distance)} 公尺`;
+  position.textContent = `Capture location ${candidate.lat.toFixed(6)}, ${candidate.lon.toFixed(6)} · ${Math.round(candidate.distance)} m from the selected point`;
   source.href = candidate.source;
-  source.textContent = `${creator}（${candidate.provider}）`;
+  source.textContent = `${creator} (${candidate.provider})`;
   license.href = candidate.licenseUrl;
   license.textContent = candidate.license;
   credit.hidden = false;
@@ -281,7 +287,7 @@ function createViewer(container) {
   const canvas = renderer.domElement;
   renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio));
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', '360 度全景，使用方向鍵旋轉視角');
+  canvas.setAttribute('aria-label', '360° panorama. Use the arrow keys to look around.');
   container.append(canvas);
   let width = 1;
   let height = 1;

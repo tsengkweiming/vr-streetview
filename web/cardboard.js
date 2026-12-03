@@ -2,9 +2,17 @@ import * as THREE from './vendor/three.module.js';
 
 export async function requestOrientation() {
   const sensor = window.DeviceOrientationEvent;
-  if (!sensor) throw new Error('瀏覽器未提供方向感測器');
-  if (typeof sensor.requestPermission === 'function' && await sensor.requestPermission() !== 'granted') {
-    throw new Error('未取得方向感測器權限');
+  if (!sensor) throw new Error('This browser does not provide orientation data');
+  if (typeof sensor.requestPermission !== 'function') return;
+
+  let permission;
+  try {
+    permission = await sensor.requestPermission();
+  } catch {
+    throw new Error('Could not request permission to use orientation');
+  }
+  if (permission !== 'granted') {
+    throw new Error('Permission to use orientation was not granted');
   }
 }
 

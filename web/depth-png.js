@@ -13,7 +13,7 @@ export function decodeDepthPng(buffer, unit) {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
   if (bytes.length < 33 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a) {
-    throw new Error('無效的 PNG 深度圖');
+    throw new Error('Invalid PNG depth map');
   }
   let width;
   let height;
@@ -22,10 +22,10 @@ export function decodeDepthPng(buffer, unit) {
     const length = view.getUint32(offset);
     const type = view.getUint32(offset + 4);
     const start = offset + 8;
-    if (start + length + 4 > bytes.length) throw new Error('PNG 區塊不完整');
+    if (start + length + 4 > bytes.length) throw new Error('Truncated PNG chunk');
     if (type === 0x49484452) {
       if (length !== 13 || bytes[start + 8] !== 16 || bytes[start + 9] !== 0 || bytes[start + 12] !== 0) {
-        throw new Error('需要 16-bit 灰階、無交錯的 PNG 深度圖');
+        throw new Error('Expected a non-interlaced 16-bit grayscale PNG depth map');
       }
       width = view.getUint32(start);
       height = view.getUint32(start + 4);
@@ -37,7 +37,7 @@ export function decodeDepthPng(buffer, unit) {
     offset = start + length + 4;
   }
   if (!width || width !== 2 * height || width > 1024 || !(unit > 0)) {
-    throw new Error('PNG 深度圖尺寸或單位有誤');
+    throw new Error('Invalid PNG depth map dimensions or scale');
   }
 
   const input = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
@@ -49,12 +49,12 @@ export function decodeDepthPng(buffer, unit) {
   const stride = width * 2;
   const expected = height * (stride + 1);
   const raw = unzlibSync(input);
-  if (raw.length !== expected) throw new Error('PNG 深度資料大小有誤');
+  if (raw.length !== expected) throw new Error('Invalid PNG depth data size');
   const rows = new Uint8Array(height * stride);
   const depths = new Float32Array(width * height);
   for (let y = 0; y < height; y += 1) {
     const filter = raw[y * (stride + 1)];
-    if (filter > 4) throw new Error('PNG 深度圖使用了無效的濾鏡');
+    if (filter > 4) throw new Error('Invalid PNG depth filter');
     for (let x = 0; x < stride; x += 1) {
       const index = y * stride + x;
       const left = x > 1 ? rows[index - 2] : 0;

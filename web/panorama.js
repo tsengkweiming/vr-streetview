@@ -194,7 +194,7 @@ function grid({ width, height, depths }) {
 
 function localUrl(path, root) {
   if (typeof path !== 'string' || !/^panos\/[A-Za-z0-9_-]+\/(?:image\.jpg|depth\.png)$/.test(path)) {
-    throw new Error('全景檔案路徑格式錯誤');
+    throw new Error('Invalid panorama asset path');
   }
   return new URL(path, root).href;
 }
@@ -203,7 +203,7 @@ export async function loadFrame(node, root) {
   const imageUrl = localUrl(node.image_path, root);
   const depthUrl = localUrl(node.depth_path, root);
   const response = await fetch(depthUrl);
-  if (!response.ok) throw new Error(`無法載入 ${node.id} 的深度圖`);
+  if (!response.ok) throw new Error(`Could not load the depth map for ${node.id}`);
   const parsed = decodeDepthPng(await response.arrayBuffer(), node.depth_unit_m);
   const color = await new THREE.TextureLoader().loadAsync(imageUrl);
   color.colorSpace = THREE.SRGBColorSpace;
