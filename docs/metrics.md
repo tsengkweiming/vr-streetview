@@ -33,7 +33,7 @@ Quest WebXR 的實際頭部位移與效能另待實機驗收。
 
 ## iPhone 17 線上 Cardboard
 
-使用者回報（`[OWNER_REPORTED]`）在 iPhone 17 用 Safari 開啟公開的地圖查詢頁，啟用線上全景的 Cardboard 後，畫面隨手機旋轉。Safari 分頁的瀏覽器介面仍可見。 [線上全景查詢](https://tsengkweiming.github.io/vr-streetview/explore.html)
+使用者回報（`[OWNER_REPORTED]`）在 iPhone 17 開啟公開的地圖查詢頁，啟用線上全景的 Cardboard 後，畫面隨手機旋轉。瀏覽器的分頁列與頁首仍可見。 [線上全景查詢](https://tsengkweiming.github.io/vr-streetview/explore.html)
 
 iOS／Safari 版本、逐軸方向追蹤與幀時間留待後續記錄。另需從主畫面圖像啟動已安裝的網頁 App，驗收 Cardboard 的左右分割、瀏覽器列是否隱藏，以及 **離開 Cardboard** 是否返回一般觀看。
 

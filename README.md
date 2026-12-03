@@ -45,7 +45,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 查詢來源為 KartaView、Wikimedia Commons 和 Panoramax。KartaView 的搜尋半徑上限為 500 公尺，其餘來源會查到 1 公里。若本機環境已有 `MAPILLARY_ACCESS_TOKEN`，上述命令啟動的伺服器會在本機代為查詢 Mapillary。靜態頁面可自行在 **加入 Mapillary 來源** 輸入 Client Token，有效至此次開啟的頁面結束。結果取決於查詢時的資料覆蓋與服務狀態，頁面會分別顯示查無全景、來源暫時無法查詢和影像無法開啟。
 
-在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，Safari 分頁的瀏覽器介面仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
+在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，瀏覽器的分頁列與頁首仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
 
 若要從 iPhone 主畫面觀看，在 Safari 的分享選單選擇 **加入主畫面**，開啟 **打開為網頁 App** 後點 **加入**。從新圖像開啟網頁 App，載入全景後選擇 **Cardboard**。觀看完畢可點畫面上的 **離開 Cardboard**。 [Apple 的安裝步驟](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
