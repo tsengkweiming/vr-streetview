@@ -126,7 +126,13 @@ footer {
 .attribution { color: #a8bcbd; font-size: .87rem; }
 .attribution a { color: inherit; margin-left: .45rem; text-underline-offset: .2em; }
 .stereo main { display: block; }
-.stereo #view { height: 100vh; height: 100svh; }
+.stereo { overflow: hidden; }
+.stereo #view { height: 100vh; height: 100dvh; }
+.stereo .toolbar {
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  left: env(safe-area-inset-left, 0px);
+}
 .stereo footer, .stereo .controls, .stereo .title, .stereo .waypoints, .stereo #webxr { display: none; }
 @media (pointer: coarse) { .controls { display: none; } }
 @media (max-width: 35rem) { footer { padding: .7rem; gap: .65rem; } }

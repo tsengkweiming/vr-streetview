@@ -45,7 +45,11 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 查詢來源為 KartaView、Wikimedia Commons 和 Panoramax。KartaView 的搜尋半徑上限為 500 公尺，其餘來源會查到 1 公里。若本機環境已有 `MAPILLARY_ACCESS_TOKEN`，上述命令啟動的伺服器會在本機代為查詢 Mapillary。靜態頁面可自行在 **加入 Mapillary 來源** 輸入 Client Token，有效至此次開啟的頁面結束。結果取決於查詢時的資料覆蓋與服務狀態，頁面會分別顯示查無全景、來源暫時無法查詢和影像無法開啟。
 
-在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。iPhone 實機權限與追蹤仍待驗收。
+在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，Safari 分頁的瀏覽器介面仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
+
+若要從 iPhone 主畫面觀看，在 Safari 的分享選單選擇 **加入主畫面**，開啟 **打開為網頁 App** 後點 **加入**。從新圖像開啟網頁 App，載入全景後選擇 **Cardboard**。觀看完畢可點畫面上的 **離開 Cardboard**。 [Apple 的安裝步驟](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
+
+支援元素全螢幕的瀏覽器會在進入 Cardboard 時收到原生全螢幕請求。iPhone Safari 普通分頁的瀏覽器列由 Safari 控制，網頁 App 啟動後的實機顯示與退出操作仍待驗收。 [WebKit 元素全螢幕追蹤](https://bugs.webkit.org/show_bug.cgi?id=206854)
 
 ### 秋葉原三節點路線
 
@@ -144,7 +148,7 @@ if ($build.ExitCode -ne 0) { throw 'Unity 建置失敗，請檢查 data/unity-bu
 
 - 秋葉原的欄杆和行人輪廓在側移時會露出破洞，取自不同時間的車輛和行人在轉場中可能同時出現。
 - 樹冠葉片之間的空隙容易被深度模型填平，天空和植被邊界可能破碎。含玻璃立面的平移截圖已記錄招牌遮擋缺口，玻璃反射與透射的視差誤差仍待受控驗證。
-- iPhone Safari 的 Cardboard 權限、方向追蹤與轉場，以及 Quest Browser 的 6DoF 與轉場，仍待實機驗收。兩種裝置的效能預算將在相同場景上量測。
+- iPhone 網頁 App 的 Cardboard 顯示、退出與逐軸追蹤，以及 iPhone 三節點轉場和 Quest Browser 的 6DoF 與轉場，仍待實機驗收。兩種裝置的效能預算將在相同場景上量測。
 
 已知問題的復現步驟及影像證據見 [失敗案例](docs/failures.md)。
 

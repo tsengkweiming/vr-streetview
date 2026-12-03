@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import { findPanoramas, wrapLongitude } from './panorama-sources.js';
-import { renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
+import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
 
 const radius = 50;
 const nearbyRadius = 1000;
@@ -18,6 +18,8 @@ const nearby = document.querySelector('#nearby-results');
 const nearbySearch = document.querySelector('#nearby-search');
 const cardboard = document.querySelector('#explore-cardboard');
 const cardboardNote = document.querySelector('#cardboard-note');
+const cardboardInstall = document.querySelector('#cardboard-install');
+const fullscreen = createCardboardFullscreen(() => setCardboard(false));
 const localMapillary = getLocalMapillary();
 const L = window.L;
 let map;
@@ -25,6 +27,7 @@ let markers;
 let pending;
 let viewer;
 let photoMarker;
+let cardboardSession = 0;
 
 if (L) {
   map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 14);
@@ -89,6 +92,7 @@ function beginRequest() {
   if (cardboard.getAttribute('aria-pressed') === 'true') setCardboard(false);
   credit.hidden = true;
   cardboard.disabled = true;
+  cardboardInstall.hidden = true;
   viewer?.clear();
   return pending.signal;
 }
@@ -183,6 +187,7 @@ async function loadPanorama(candidates, unavailable, signal) {
       photoMarker = mark(candidate, '#d68020', '拍攝位置');
       showCredit(candidate);
       cardboard.disabled = false;
+      cardboardInstall.hidden = navigator.standalone !== false || document.fullscreenEnabled;
       status.textContent = `正在顯示 ${candidate.provider} 的 360° 全景${sourcesDown}。`;
       return;
     }
@@ -193,11 +198,13 @@ async function loadPanorama(candidates, unavailable, signal) {
 }
 
 function setCardboard(enabled, track = false) {
+  cardboardSession += 1;
   document.body.classList.toggle('explore-cardboard', enabled);
   cardboard.textContent = enabled ? '離開 Cardboard' : 'Cardboard';
   cardboard.setAttribute('aria-pressed', String(enabled));
   cardboardNote.hidden = !enabled;
   viewer.setCardboard(enabled, track);
+  if (!enabled) fullscreen.exit();
 }
 
 cardboard.addEventListener('click', async () => {
@@ -205,19 +212,23 @@ cardboard.addEventListener('click', async () => {
     setCardboard(false);
     return;
   }
-  const signal = pending.signal;
-  cardboard.disabled = true;
-  let track = false;
+  const permission = requestOrientation();
+  cardboardNote.textContent = '請橫放手機並轉動。未收到方向資料時可拖曳。';
+  setCardboard(true);
+  const session = cardboardSession;
+  fullscreen.enter();
   try {
-    await requestOrientation();
-    track = true;
-    cardboardNote.textContent = '請橫放手機並轉動。未收到方向資料時可拖曳。';
+    await permission;
+    if (session === cardboardSession) viewer.setCardboard(true, true);
   } catch (error) {
-    cardboardNote.textContent = `${error.message}，可拖曳旋轉視角。`;
+    if (session === cardboardSession) {
+      cardboardNote.textContent = `${error.message}，可拖曳旋轉視角。`;
+    }
   }
-  if (signal.aborted) return;
-  setCardboard(true, track);
-  cardboard.disabled = false;
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && cardboard.getAttribute('aria-pressed') === 'true') setCardboard(false);
 });
 
 function showCredit(candidate) {

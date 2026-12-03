@@ -31,6 +31,12 @@
 
 Quest WebXR 的實際頭部位移與效能另待實機驗收。
 
+## iPhone 17 線上 Cardboard
+
+使用者回報（`[OWNER_REPORTED]`）在 iPhone 17 用 Safari 開啟公開的地圖查詢頁，啟用線上全景的 Cardboard 後，畫面隨手機旋轉。Safari 分頁的瀏覽器介面仍可見。 [線上全景查詢](https://tsengkweiming.github.io/vr-streetview/explore.html)
+
+iOS／Safari 版本、逐軸方向追蹤與幀時間留待後續記錄。另需從主畫面圖像啟動已安裝的網頁 App，驗收 Cardboard 的左右分割、瀏覽器列是否隱藏，以及 **離開 Cardboard** 是否返回一般觀看。
+
 ## Web 三節點連續過渡
 
 沿 `177686610903880` → `498305771317618` → `5471160326259215` 在同一桌面環境點選相鄰節點。逐幀取樣轉場前後共 236 幀，搭配前後畫面比對，兩段均抵達目標且未出現黑屏。兩段同時繪製兩張網格的首尾取樣相距約 792 ms，設定時長為 800 ms。取樣的最低亮度判定為 RGB 三通道皆小於 12，單幀符合比例最高為 1.41%。 [東京路線重建](demo-route.md)

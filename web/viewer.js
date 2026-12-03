@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { loadFrame, panoramaBackdrop, releaseFrame, setBlend, updateBackdrop, worldPosition } from './panorama.js';
 import { createMinimap } from './minimap.js';
-import { renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
+import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
@@ -101,6 +101,8 @@ async function start() {
   let yaw = 0;
   let pitch = 0;
   let isCardboard = false;
+  let cardboardSession = 0;
+  const fullscreen = createCardboardFullscreen(() => setCardboard(false));
   let pointer;
   const keys = new Set();
   const move = new THREE.Vector3();
@@ -226,23 +228,43 @@ async function start() {
   window.addEventListener('blur', () => keys.clear());
   new ResizeObserver(fitViewport).observe(view);
 
-  cardboardButton.addEventListener('click', async () => {
-    if (!isCardboard) {
-      try {
-        await requestOrientation();
-        orientation.start();
-        lean.set(0, 0, 0);
-      } catch (error) {
-        message(error.message);
-        return;
-      }
-    } else orientation.stop();
-    isCardboard = !isCardboard;
+  function setCardboard(enabled) {
+    cardboardSession += 1;
+    isCardboard = enabled;
+    if (!enabled) {
+      orientation.stop();
+      fullscreen.exit();
+    }
     document.body.classList.toggle('stereo', isCardboard);
     cardboardButton.textContent = isCardboard ? '離開 Cardboard' : 'Cardboard';
     cardboardButton.setAttribute('aria-pressed', String(isCardboard));
     fitViewport();
     message();
+  }
+
+  cardboardButton.addEventListener('click', async () => {
+    if (isCardboard) {
+      setCardboard(false);
+      return;
+    }
+    const permission = requestOrientation();
+    lean.set(0, 0, 0);
+    setCardboard(true);
+    const session = cardboardSession;
+    fullscreen.enter();
+    try {
+      await permission;
+      if (session === cardboardSession) orientation.start();
+    } catch (error) {
+      if (session === cardboardSession) {
+        setCardboard(false);
+        message(error.message);
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && isCardboard) setCardboard(false);
   });
 
   if (navigator.xr) {

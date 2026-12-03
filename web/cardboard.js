@@ -8,6 +8,37 @@ export async function requestOrientation() {
   }
 }
 
+export function createCardboardFullscreen(onExit) {
+  const screen = document.documentElement;
+  let requested = false;
+  document.addEventListener('fullscreenchange', () => {
+    if (requested && !document.fullscreenElement) {
+      requested = false;
+      onExit();
+    }
+  });
+
+  return {
+    enter() {
+      if (!document.fullscreenEnabled || document.fullscreenElement ||
+          typeof screen.requestFullscreen !== 'function') return;
+      requested = true;
+      screen.requestFullscreen().then(() => {
+        if (!requested && document.fullscreenElement === screen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      }, () => { requested = false; });
+    },
+    exit() {
+      const owned = requested;
+      requested = false;
+      if (owned && document.fullscreenElement === screen) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    },
+  };
+}
+
 export function trackOrientation(camera, onReading) {
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const device = new THREE.Quaternion();

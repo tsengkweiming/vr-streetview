@@ -1,0 +1,10 @@
+{
+  "name": "地圖找全景",
+  "short_name": "地圖全景",
+  "id": "./explore.html",
+  "scope": "./",
+  "start_url": "./explore.html",
+  "display": "standalone",
+  "background_color": "#10191c",
+  "theme_color": "#10191c"
+}

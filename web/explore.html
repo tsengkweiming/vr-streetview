@@ -2,8 +2,10 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>地圖找全景｜立體街景</title>
+  <link rel="manifest" href="./street-view.webmanifest">
   <link rel="stylesheet" href="./vendor/leaflet.css">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./explore.css">
@@ -44,6 +46,7 @@
         <p id="search-status" role="status">可先試看已知拍攝點，或點地圖查附近的全景。</p>
         <button id="explore-cardboard" type="button" aria-pressed="false" disabled>Cardboard</button>
       </div>
+      <p id="cardboard-install" hidden>要隱藏 Safari 工具列，從「分享」選擇「加入主畫面」並開啟「打開為網頁 App」，再從主畫面開啟地圖全景。</p>
       <ul id="nearby-results" aria-label="可選的附近全景" hidden></ul>
       <p id="cardboard-note" role="status" hidden></p>
       <div id="pano-stage" class="pano-stage"></div>
