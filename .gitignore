@@ -19,6 +19,9 @@ CLAUDE.md
 # Local credentials and runtime dependencies
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
 .venv/
 __pycache__/
 .pytest_cache/

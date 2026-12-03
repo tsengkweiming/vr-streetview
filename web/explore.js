@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.js';
-import { findPanoramas, wrapLongitude } from './panorama-sources.js';
+import { findPanoramas, httpsUrl, wrapLongitude } from './panorama-sources.js';
 import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
 import { basemap, basemapAttribution } from './basemap.js';
 
-const radius = 50;
-const nearbyRadius = 1000;
+const radius = 150;
+const maxCoverageRadius = 1000;
 const form = document.querySelector('#location');
 const latitude = document.querySelector('#latitude');
 const longitude = document.querySelector('#longitude');
@@ -14,36 +14,36 @@ const credit = document.querySelector('#pano-credit');
 const position = document.querySelector('#photo-position');
 const source = document.querySelector('#photo-source');
 const license = document.querySelector('#photo-license');
-const token = document.querySelector('#mapillary-token');
-const nearby = document.querySelector('#nearby-results');
-const nearbySearch = document.querySelector('#nearby-search');
+const coverageStatus = document.querySelector('#coverage-status');
 const cardboard = document.querySelector('#explore-cardboard');
 const cardboardNote = document.querySelector('#cardboard-note');
 const cardboardInstall = document.querySelector('#cardboard-install');
 const fullscreen = createCardboardFullscreen(() => setCardboard(false));
-const localMapillary = getLocalMapillary();
+const mapillarySource = getMapillarySource();
 const L = window.L;
 let map;
 let markers;
+let coverageMarkers;
+let coverageRequest;
+let coverageTimer;
 let pending;
 let viewer;
 let photoMarker;
 let cardboardSession = 0;
 
 if (L) {
-  map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 14);
+  map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 16);
   L.tileLayer(basemap, {
     maxZoom: 19,
     attribution: basemapAttribution,
   }).addTo(map);
+  coverageMarkers = L.layerGroup().addTo(map);
   markers = L.layerGroup().addTo(map);
   map.on('click', ({ latlng }) => select({ lat: latlng.lat, lon: latlng.lng }));
-  nearbySearch.addEventListener('click', () => {
-    const { lat, lng } = map.getCenter();
-    select({ lat, lon: lng }, true);
-  });
+  map.on('moveend', scheduleCoverage);
+  scheduleCoverage();
 } else {
-  nearbySearch.hidden = true;
+  coverageStatus.hidden = true;
   document.querySelector('#pick-map').hidden = true;
   document.querySelector('#map-error').hidden = false;
 }
@@ -70,25 +70,35 @@ function centerAndSelect(point) {
   select(point);
 }
 
-async function getLocalMapillary() {
-  if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
-  try {
-    const response = await fetch('./api/mapillary/status', { signal: AbortSignal.timeout(2000) });
-    if (response.ok && (await response.json()).available === true) {
-      document.querySelector('#local-source').hidden = false;
-      return new URL('./api/mapillary/panoramas', location.href);
+async function getMapillarySource() {
+  if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+    try {
+      const response = await fetch('./api/mapillary/status', { signal: AbortSignal.timeout(2000) });
+      if (response.ok && (await response.json()).available === true) {
+        return new URL('./api/mapillary/panoramas', location.href);
+      }
+    } catch {
+      // Static previews may use a configured HTTPS endpoint.
     }
+  }
+  try {
+    const response = await fetch('./panorama-config.json', { signal: AbortSignal.timeout(2000) });
+    if (response.ok) return httpsUrl((await response.json()).mapillaryEndpoint);
   } catch {
-    // Plain static previews can still use the browser providers.
+    // Other providers remain available when the configuration cannot be read.
   }
 }
 
-function mark(point, color, label, action) {
+function visibleLongitude(lon) {
+  const center = map.getCenter().lng;
+  return center + wrapLongitude(lon - center);
+}
+
+function mark(point, color, label) {
   if (!markers) return;
-  const marker = L.circleMarker([point.lat, point.lon], { radius: 7, color, fillOpacity: .75, bubblingMouseEvents: false })
-    .bindTooltip(label).addTo(markers);
-  if (action) marker.on('click', action);
-  return marker;
+  return L.circleMarker([point.lat, visibleLongitude(point.lon)], {
+    radius: 7, color, fillOpacity: .75, interactive: false,
+  }).bindTooltip(label, { permanent: true, direction: 'top', offset: [0, -6] }).addTo(markers);
 }
 
 function beginRequest() {
@@ -103,26 +113,62 @@ function beginRequest() {
   return pending.signal;
 }
 
-function showNearby(point, candidates, unavailable) {
-  const visible = candidates.slice(0, 12);
-  for (const candidate of visible) {
-    const label = `${Math.round(candidate.distance)} m · ${candidate.provider}`;
-    const selectCandidate = () => loadPanorama([candidate], unavailable, beginRequest());
-    mark(candidate, '#2781c2', label, selectCandidate);
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', selectCandidate);
-    item.append(button);
-    nearby.append(item);
+function scheduleCoverage() {
+  coverageRequest?.abort();
+  clearTimeout(coverageTimer);
+  coverageTimer = setTimeout(updateCoverage, 300);
+}
+
+async function updateCoverage() {
+  if (!map.getContainer().offsetWidth) return;
+  coverageMarkers.clearLayers();
+  const bounds = map.getBounds();
+  const center = map.getCenter();
+  const range = Math.max(1, Math.ceil(Math.max(
+    map.distance(center, bounds.getNorthWest()),
+    map.distance(center, bounds.getSouthEast()),
+  )));
+  if (bounds.getEast() - bounds.getWest() >= 180 || range > maxCoverageRadius) {
+    coverageStatus.textContent = 'Zoom in to see panorama capture points.';
+    return;
   }
-  nearby.hidden = !visible.length;
-  if (map && visible.length) {
-    const bounds = L.latLngBounds([point, ...visible].map(({ lat, lon }) => [lat, lon]));
-    if (bounds.getEast() - bounds.getWest() < 180 && !map.getBounds().contains(bounds)) {
-      map.fitBounds(bounds, { maxZoom: 17, padding: [20, 20] });
+  coverageRequest = new AbortController();
+  const { signal } = coverageRequest;
+  coverageStatus.textContent = 'Checking for panorama capture points…';
+  try {
+    const mapillaryEndpoint = await mapillarySource;
+    signal.throwIfAborted();
+    const { candidates, unavailable } = await findPanoramas({ lat: center.lat, lon: center.lng }, {
+      radius: range, mapillaryEndpoint, signal,
+    });
+    for (const point of candidates) {
+      const coordinates = [point.lat, visibleLongitude(point.lon)];
+      if (!bounds.contains(coordinates)) continue;
+      const label = `${point.provider} panorama`;
+      const marker = L.circleMarker(coordinates, {
+        radius: 5, color: '#075995', fillColor: '#49b6ff', fillOpacity: .85,
+        weight: 2, bubblingMouseEvents: false,
+      }).bindTooltip(label)
+        .on('click', () => select(point)).addTo(coverageMarkers);
+      const path = marker.getElement();
+      path?.setAttribute('tabindex', '0');
+      path?.setAttribute('role', 'button');
+      path?.setAttribute('aria-label', label);
+      path?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          select(point);
+        }
+      });
     }
+    const count = coverageMarkers.getLayers().length;
+    coverageStatus.textContent = count
+      ? `${count} capture point${count === 1 ? '' : 's'} shown in blue${unavailableText(unavailable)}.`
+      : unavailable.length
+        ? `No capture points confirmed in this view${unavailableText(unavailable)}.`
+        : 'No panorama capture points found in this map view.';
+  } catch {
+    if (!signal.aborted) coverageStatus.textContent = 'Capture points could not be checked.';
   }
 }
 
@@ -130,40 +176,27 @@ function unavailableText(unavailable) {
   return unavailable.length ? ` (could not reach ${unavailable.join(', ')})` : '';
 }
 
-async function select({ lat, lon }, wider = false) {
-  const point = { lat: Number(lat.toFixed(6)), lon: Number(wrapLongitude(lon).toFixed(6)) };
-  latitude.value = point.lat;
-  longitude.value = point.lon;
+async function select({ lat, lon }) {
+  const point = { lat, lon: wrapLongitude(lon) };
+  latitude.value = point.lat.toFixed(6);
+  longitude.value = point.lon.toFixed(6);
   const signal = beginRequest();
   markers?.clearLayers();
   mark(point, '#0b7661', 'Selected location');
-  nearby.replaceChildren();
-  nearby.hidden = true;
-  status.textContent = 'Searching for nearby 360° panoramas…';
+  status.textContent = 'Searching for 360° panoramas within 150 m…';
   try {
-    const options = { token: token.value.trim(), mapillaryEndpoint: await localMapillary, signal };
-    const providerCount = options.token || options.mapillaryEndpoint ? 4 : 3;
+    const mapillaryEndpoint = await mapillarySource;
     signal.throwIfAborted();
-    if (!wider) {
-      const exact = await findPanoramas(point, { ...options, radius });
-      if (exact.candidates.length) {
-        await loadPanorama(exact.candidates, exact.unavailable, signal);
-        return;
-      }
-      if (exact.unavailable.length === providerCount) {
-        status.textContent = `Panorama search is unavailable${unavailableText(exact.unavailable)}.`;
-        return;
-      }
-      status.textContent = 'No panorama found within 50 m. Looking for nearby capture points…';
+    const { candidates, unavailable } = await findPanoramas(point, { mapillaryEndpoint, signal, radius });
+    if (candidates.length) {
+      await loadPanorama(point, candidates, unavailable, signal);
+      return;
     }
-    const around = await findPanoramas(point, { ...options, radius: nearbyRadius });
-    showNearby(point, around.candidates, around.unavailable);
-    const info = unavailableText(around.unavailable);
-    status.textContent = around.candidates.length
-      ? `Nearby panoramas found. Choose a blue marker or a capture point from the list${info}.`
-      : around.unavailable.length === providerCount
-        ? `Panorama search is unavailable${info}.`
-        : `No 360° panoramas found within 1 km${info}. Try another location.`;
+    status.textContent = unavailable.length === (mapillaryEndpoint ? 4 : 3)
+      ? `Panorama search is unavailable${unavailableText(unavailable)}.`
+      : unavailable.length
+        ? `No 360° panorama confirmed within 150 m${unavailableText(unavailable)}.`
+        : 'No 360° panorama found within 150 m.';
   } catch (error) {
     showSearchError(error, signal);
   }
@@ -175,14 +208,16 @@ function showSearchError(error, signal) {
     : 'Panorama search failed. Try again.';
 }
 
-async function loadPanorama(candidates, unavailable, signal) {
+async function loadPanorama(point, candidates, unavailable, signal) {
   const sourcesDown = unavailableText(unavailable);
   try {
     status.textContent = 'Panorama found. Loading image…';
-    for (const candidate of candidates.slice(0, 5)) {
+    const imageSignal = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+    for (const candidate of candidates) {
+      if (imageSignal.aborted) break;
       let photo;
       try {
-        photo = await fetchPhoto(candidate.image, signal);
+        photo = await fetchPhoto(candidate.image, imageSignal);
       } catch {
         signal.throwIfAborted();
         continue;
@@ -190,6 +225,13 @@ async function loadPanorama(candidates, unavailable, signal) {
       signal.throwIfAborted();
       viewer ??= createViewer(stage);
       viewer.show(photo);
+      if (map) {
+        const selected = [point.lat, visibleLongitude(point.lon)];
+        const capture = [candidate.lat, visibleLongitude(candidate.lon)];
+        if (map.getBounds().contains(selected) && !map.getBounds().contains(capture)) {
+          map.fitBounds([selected, capture], { maxZoom: map.getZoom(), padding: [30, 30] });
+        }
+      }
       photoMarker = mark(candidate, '#d68020', 'Capture location');
       showCredit(candidate);
       cardboard.disabled = false;
@@ -197,7 +239,8 @@ async function loadPanorama(candidates, unavailable, signal) {
       status.textContent = `Showing a 360° panorama from ${candidate.provider}${sourcesDown}.`;
       return;
     }
-    status.textContent = `Panoramas were found. The images are temporarily unavailable${sourcesDown}.`;
+    signal.throwIfAborted();
+    status.textContent = `Panoramas were found within 150 m, but their images could not be opened${sourcesDown}.`;
   } catch (error) {
     showSearchError(error, signal);
   }

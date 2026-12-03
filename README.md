@@ -41,9 +41,9 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 準備瀏覽器相依套件後，從倉庫根目錄執行 `python -m scripts.serve_local --port 4186`。從首頁選擇 **Find Panoramas** 或直接開啟查詢頁。四個已驗證的試看地點為 **Taipei 101 Area**（`25.035273, 121.563127`）、**Tokiwa-so Memorial, Tokyo**（`35.724675, 139.686388`）、**Times Square, New York**（`40.758032, -73.985538`）和 **San Diego Trail**（`32.990515, -117.135615`）。 [本機全景查詢](http://127.0.0.1:4186/explore.html)
 
-點地圖或輸入經緯度會先查指定位置 50 公尺內的 360° 影像。查無近點時，自動列出 1 公里內的候選拍攝點。**Search Near Map Center** 可直接查較大範圍。從清單或藍色標記選擇候選影像後，頁面會標示實際拍攝位置。
+放大至街道尺度後，地圖會以藍色標記顯示目前範圍內查到的 360° 拍攝點。移動或縮放地圖後會重新查詢。點地圖、選藍色拍攝點或輸入經緯度時，頁面會依距離嘗試載入 150 公尺內最近可開啟的全景。畫面顯示實際拍攝座標、與選點的距離及來源署名。
 
-查詢來源為 KartaView、Wikimedia Commons 和 Panoramax。KartaView 的搜尋半徑上限為 500 公尺，其餘來源會查到 1 公里。若本機環境已有 `MAPILLARY_ACCESS_TOKEN`，上述命令啟動的伺服器會在本機代為查詢 Mapillary。靜態頁面可自行在 **Add Mapillary Source** 輸入 Client Token，有效至此次開啟的頁面結束。結果取決於查詢時的資料覆蓋與服務狀態，頁面會分別顯示查無全景、來源暫時無法查詢和影像無法開啟。
+查詢來源包括 KartaView、Wikimedia Commons 和 Panoramax，並可由後端加入 Mapillary。本機伺服器讀取環境中的 `MAPILLARY_ACCESS_TOKEN`。GitHub Pages 部署設定 HTTPS 後端後，訪客開啟頁面即可查詢 Mapillary。介面以英文區分查無全景、上游查詢失敗及影像無法開啟。 [東京與台北拍攝點抽樣](docs/metrics.md#explore-150-公尺全景候選抽樣)
 
 在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，瀏覽器的分頁列與頁首仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
 
@@ -85,6 +85,8 @@ python -m scripts.build_pages
 打包已取得公開使用許可的實景時，可加上 `--graph <校正後的 graph.json> --output <新的打包目錄>`。打包器會再匯出 Web 用的影像、深度和必要的位姿資料。
 
 本倉庫透過 GitHub Actions 發布 GitHub Pages。要重新部署，在 **Actions → Deploy Web demo to GitHub Pages** 從預設分支手動執行工作流程。工作流程會執行 Python 和 JavaScript 測試、產生三節點合成場景，並發布含地圖查詢頁的 `web/dist/`。秋葉原實景資料可依本機預覽步驟重建。 [本倉庫的 GitHub Pages](https://tsengkweiming.github.io/vr-streetview/)
+
+若要讓 GitHub Pages 預設查詢 Mapillary，使用 Cloudflare Workers Free。在倉庫根目錄執行 `npx wrangler deploy`，依 `wrangler.jsonc` 部署 `workers/mapillary-proxy.mjs`，再用 `npx wrangler secret put MAPILLARY_ACCESS_TOKEN` 在 Worker 儲存憑證。將完整 HTTPS 端點 `https://vr-streetview-mapillary.<account-subdomain>.workers.dev/api/mapillary/panoramas` 設為 GitHub repository variable `MAPILLARY_PROXY_URL`，再執行 Pages 工作流程。靜態打包只帶入端點網址，Mapillary 憑證由 Worker 使用。 [Cloudflare Workers 免費方案限制](https://developers.cloudflare.com/workers/platform/limits/) · [Worker 密鑰設定](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 獨立展示倉庫曾通過公開 HTTPS 的合成測試點 1 → 2 → 3 驗收，頁面顯示 `Synthetic test scene`，瀏覽器主控台未出現錯誤。 [獨立合成展示](https://tsengkweiming.github.io/vr-streetview-demo/)
 

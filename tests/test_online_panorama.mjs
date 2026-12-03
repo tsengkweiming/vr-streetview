@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { findPanoramas } from '../web/panorama-sources.js';
+import mapillaryProxy from '../workers/mapillary-proxy.mjs';
 
 const center = { lat: 25, lon: 121 };
 const kartaHost = 'api.kartaview.org';
@@ -9,6 +10,17 @@ const commonsHost = 'commons.wikimedia.org';
 const mapillaryHost = 'graph.mapillary.com';
 const panoramaxHost = 'api.panoramax.xyz';
 const localMapillaryEndpoint = 'https://demo.example/nearby';
+const pagesOrigin = 'https://tsengkweiming.github.io';
+const proxyRoot = 'https://proxy.example/api/mapillary/panoramas';
+const validBbox = '120.999,24.999,121.001,25.001';
+const workerToken = 'fixture-worker-token';
+const workerEnv = { MAPILLARY_ACCESS_TOKEN: workerToken };
+
+function proxyRequest(bbox = validBbox, { origin = pagesOrigin, method = 'GET', url = proxyRoot } = {}) {
+  const address = new URL(url);
+  address.searchParams.set('bbox', bbox);
+  return new Request(address, { method, headers: { Origin: origin } });
+}
 
 function kartaPhoto(id, overrides = {}) {
   return {
@@ -148,4 +160,85 @@ test('includes full Panoramax panoramas out to the requested radius and caps the
   assert.deepEqual(unavailable, []);
   assert.equal(requests.find(({ url }) => url.hostname === panoramaxHost).url.pathname, '/api/search');
   assert.equal(requests.find(({ url }) => url.hostname === kartaHost).url.searchParams.get('radius'), '500');
+});
+
+test('includes spherical panoramas just inside 150 metres and sorts across providers', async () => {
+  const justInside = kartaPhoto('inside', { lat: center.lat + 0.00134 });
+  const justOutside = kartaPhoto('outside', { lat: center.lat + 0.00136 });
+  const near = panoramaxPhoto('near', center.lon + 0.0003);
+  const { fetcher, requests } = mockProviders({ karta: [justOutside, justInside], panoramax: [near] });
+
+  const { candidates, unavailable } = await findPanoramas(center, { radius: 150, fetcher });
+
+  assert.deepEqual(candidates.map(({ id, provider }) => [id, provider]), [
+    ['near', 'Panoramax'],
+    ['inside', 'KartaView'],
+  ]);
+  assert.ok(candidates[0].distance < candidates[1].distance);
+  assert.ok(candidates[1].distance >= 149 && candidates[1].distance < 150);
+  assert.equal(requests.find(({ url }) => url.hostname === kartaHost).url.searchParams.get('radius'), '150');
+  assert.deepEqual(unavailable, []);
+});
+
+test('Mapillary proxy keeps the server token in the upstream Authorization header', async (t) => {
+  const geometry = { type: 'Point', coordinates: [121, 25] };
+  const photo = {
+    id: '123',
+    camera_type: 'spherical',
+    geometry,
+    computed_geometry: geometry,
+    thumb_2048_url: 'https://scontent-nrt1-2.xx.fbcdn.net/mapillary/123.jpg',
+    creator: { username: 'fixture-contributor' },
+  };
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    data: [{ ...photo, debug: workerToken }],
+    paging: { next: `https://${mapillaryHost}/images?access_token=${workerToken}` },
+  }));
+
+  const response = await mapillaryProxy.fetch(proxyRequest(), workerEnv);
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), pagesOrigin);
+  assert.equal(upstream.mock.callCount(), 1);
+  const [input, init] = upstream.mock.calls[0].arguments;
+  const url = new URL(input instanceof Request ? input.url : input);
+  assert.equal(url.origin + url.pathname, `https://${mapillaryHost}/images`);
+  assert.equal(url.searchParams.get('bbox'), validBbox);
+  assert.equal(url.searchParams.get('is_pano'), 'true');
+  assert.ok(!url.href.includes(workerToken));
+  assert.equal(new Headers(init?.headers ?? input?.headers).get('Authorization'), `OAuth ${workerToken}`);
+  assert.deepEqual(await response.json(), { data: [photo] });
+});
+
+test('Mapillary proxy rejects invalid boxes, foreign origins, and other routes or methods', async (t) => {
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+
+  for (const bbox of ['120.999,,121.001,25.001', '121.001,24.999,120.999,25.001',
+    '120.999,24.98,121.001,25.001', '120.75,24.999,121.01,25.001', '120.999,-91,121.001,-90.999']) {
+    assert.equal((await mapillaryProxy.fetch(proxyRequest(bbox), workerEnv)).status, 400, bbox);
+  }
+  const foreign = await mapillaryProxy.fetch(proxyRequest(validBbox, { origin: 'https://other.example' }), workerEnv);
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal((await mapillaryProxy.fetch(proxyRequest(validBbox, { url: 'https://proxy.example/other' }), workerEnv)).status, 404);
+  assert.equal((await mapillaryProxy.fetch(proxyRequest(validBbox, { method: 'POST' }), workerEnv)).status, 405);
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
+test('Mapillary proxy hides upstream errors and malformed responses', async (t) => {
+  const responses = [
+    () => Response.json({ error: workerToken }, { status: 401 }),
+    () => Response.json({ data: workerToken }),
+    () => { throw new Error(workerToken); },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => responses.shift()());
+
+  for (let index = 0; index < 3; index += 1) {
+    const response = await mapillaryProxy.fetch(proxyRequest(), workerEnv);
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), pagesOrigin);
+    const result = await response.json();
+    assert.equal(typeof result.error, 'string');
+    assert.ok(!JSON.stringify(result).includes(workerToken));
+  }
 });

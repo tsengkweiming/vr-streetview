@@ -1,9 +1,12 @@
 """Build a GitHub Pages directory from the Web viewer and a panorama graph."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from pipeline.demo_scene import generate
 from pipeline.export_web import export_bundle
@@ -18,7 +21,15 @@ VIEWER_FILES = (
 )
 
 
-def build_site(output, graph_path=None):
+def build_site(output, graph_path=None, mapillary_proxy_url=""):
+    if mapillary_proxy_url:
+        proxy = urlsplit(mapillary_proxy_url)
+        if (
+            proxy.scheme != "https" or not proxy.hostname or proxy.username is not None
+            or proxy.password is not None or proxy.query or proxy.fragment
+            or proxy.path != "/api/mapillary/panoramas" or any(c.isspace() for c in mapillary_proxy_url)
+        ):
+            raise ValueError("MAPILLARY_PROXY_URL must be an HTTPS panorama endpoint without credentials")
     output = output.resolve()
     if output.exists():
         raise FileExistsError(f"choose a new output directory: {output}")
@@ -31,6 +42,9 @@ def build_site(output, graph_path=None):
         for name in VIEWER_FILES:
             copyfile(REPO / "web" / name, site / name)
         copyfile(REPO / "LICENSE", site / "LICENSE")
+        (site / "panorama-config.json").write_text(
+            json.dumps({"mapillaryEndpoint": mapillary_proxy_url or None}) + "\n", encoding="utf-8"
+        )
 
         prepare_web.main()
         for name in prepare_web.FILES:
@@ -51,7 +65,7 @@ def main():
     parser.add_argument("--graph", type=Path, help="calibrated input graph approved for the intended site")
     args = parser.parse_args()
     try:
-        graph = build_site(args.output, args.graph)
+        graph = build_site(args.output, args.graph, os.environ.get("MAPILLARY_PROXY_URL", ""))
     except (ValueError, KeyError, OSError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(f"Built {args.output} with {len(graph['nodes'])} panoramas")

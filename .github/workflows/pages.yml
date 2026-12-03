@@ -26,6 +26,8 @@ jobs:
           package-manager-cache: false
       - run: node --test tests/test_online_panorama.mjs
       - name: Build synthetic Web demo
+        env:
+          MAPILLARY_PROXY_URL: ${{ vars.MAPILLARY_PROXY_URL }}
         run: python -m scripts.build_pages
       - uses: actions/upload-pages-artifact@v4
         with:

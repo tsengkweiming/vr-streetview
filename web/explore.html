@@ -27,27 +27,20 @@
         <button type="button" data-sample="san-diego" data-lat="32.990515" data-lon="-117.135615">San Diego Trail</button>
       </div>
       <div id="pick-map" aria-label="Choose a location on the map"></div>
-      <button id="nearby-search" type="button">Search Near Map Center</button>
+      <p id="coverage-status" role="status">Checking for panorama capture points…</p>
       <p id="map-error" hidden>The map could not load. Enter coordinates to search.</p>
       <form id="location" autocomplete="off" novalidate>
         <label>Latitude<input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal" required></label>
         <label>Longitude<input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal" required></label>
         <button type="submit">Find Panoramas</button>
-        <details class="provider-settings">
-          <summary>Add Mapillary Source</summary>
-          <label>Mapillary Client Token<input id="mapillary-token" type="password" spellcheck="false" autocomplete="off"></label>
-          <small>Optional. Used only while this page is open.</small>
-        </details>
-        <small id="local-source" class="provider-settings" hidden>Local Mapillary source enabled.</small>
       </form>
     </section>
     <section class="results" aria-label="Panorama search results">
       <div class="result-heading">
-        <p id="search-status" role="status">Try a sample location or select a point on the map to find nearby panoramas.</p>
+        <p id="search-status" role="status">Select a location to find the nearest 360° panorama within 150 m.</p>
         <button id="explore-cardboard" type="button" aria-pressed="false" disabled>Cardboard</button>
       </div>
       <p id="cardboard-install" hidden>To hide the Safari toolbar, tap Share, choose Add to Home Screen, and turn on Open as Web App. Then open Street View from your Home Screen.</p>
-      <ul id="nearby-results" aria-label="Nearby panoramas" hidden></ul>
       <p id="cardboard-note" role="status" hidden></p>
       <div id="pano-stage" class="pano-stage"></div>
       <div id="pano-credit" class="pano-credit" hidden>
