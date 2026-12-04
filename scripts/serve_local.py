@@ -16,7 +16,10 @@ def mapillary_panoramas(bbox, token):
         "bbox": ",".join(map(str, bbox)),
         "is_pano": "true",
         "limit": 100,
-        "fields": "id,camera_type,geometry,computed_geometry,thumb_2048_url,creator",
+        "fields": (
+            "id,camera_type,geometry,computed_geometry,thumb_2048_url,creator,"
+            "sequence,computed_compass_angle,compass_angle"
+        ),
     })
     request = Request(f"{GRAPH_URL}/images?{query}")
     request.add_unredirected_header("Authorization", f"OAuth {token}")

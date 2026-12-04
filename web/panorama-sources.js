@@ -9,13 +9,18 @@ export function wrapLongitude(lon) {
   return ((lon + 180) % 360 + 360) % 360 - 180;
 }
 
-function distanceMetres(a, b) {
+export function distanceMetres(a, b) {
   const rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad;
   const dLon = wrapLongitude(b.lon - a.lon) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) *
     Math.sin(dLon / 2) ** 2;
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function compassHeading(value) {
+  const heading = numeric(value);
+  if (heading >= 0 && heading <= 360) return heading % 360;
 }
 
 function endpoint(base, params) {
@@ -99,6 +104,8 @@ async function nearbyPanoramax(point, radius, read) {
       const [lon, lat] = photo.geometry.coordinates ?? [];
       return [{
         provider: 'Panoramax', id: photo.id, lat: numeric(lat), lon: numeric(lon),
+        sequence: typeof photo.collection === 'string' ? photo.collection : undefined,
+        heading: compassHeading(properties['view:azimuth']),
         image: photo.assets?.hd?.href ?? photo.assets?.sd?.href,
         source: photo.links?.find((link) => link.rel === 'self')?.href,
         creator: properties['geovisio:producer'] ||
@@ -116,7 +123,7 @@ async function nearbyMapillary(point, radius, token, mapillaryEndpoint, read) {
     return read(token
       ? endpoint('https://graph.mapillary.com/images', {
         bbox, is_pano: 'true', limit: '100', access_token: token,
-        fields: 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator',
+        fields: 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator,sequence,computed_compass_angle,compass_angle',
       })
       : endpoint(mapillaryEndpoint, { bbox }));
   }));
@@ -127,6 +134,8 @@ async function nearbyMapillary(point, radius, token, mapillaryEndpoint, read) {
       const [lon, lat] = photo.computed_geometry?.coordinates ?? photo.geometry?.coordinates ?? [];
       return [{
         provider: 'Mapillary', id: photo.id, lat: numeric(lat), lon: numeric(lon),
+        sequence: typeof photo.sequence === 'string' ? photo.sequence : undefined,
+        heading: compassHeading(photo.computed_compass_angle) ?? compassHeading(photo.compass_angle),
         image: photo.thumb_2048_url, source: `https://www.mapillary.com/app/?pKey=${encodeURIComponent(photo.id)}`,
         creator: photo.creator?.username || 'Mapillary contributors',
         license: 'CC BY-SA 4.0', licenseUrl: mapillaryLicense,
@@ -145,7 +154,7 @@ export function httpsUrl(value) {
 }
 
 export async function findPanoramas(point, {
-  radius = 50, token = '', mapillaryEndpoint, signal, fetcher = fetch,
+  radius = 50, token = '', mapillaryEndpoint, signal, fetcher = fetch, provider,
 } = {}) {
   if (!Number.isFinite(point.lat) || Math.abs(point.lat) > 90 || !Number.isFinite(point.lon) ||
       !Number.isInteger(radius) || radius < 1 || radius > 1000) throw new RangeError('Invalid panorama search');
@@ -159,19 +168,20 @@ export async function findPanoramas(point, {
     return result;
   }
   const providers = [
-    ['KartaView', nearbyKartaView(point, radius, read)],
-    ['Wikimedia Commons', nearbyCommons(point, radius, read)],
-    ['Panoramax', nearbyPanoramax(point, radius, read)],
+    ['KartaView', () => nearbyKartaView(point, radius, read)],
+    ['Wikimedia Commons', () => nearbyCommons(point, radius, read)],
+    ['Panoramax', () => nearbyPanoramax(point, radius, read)],
   ];
-  if (token || mapillaryEndpoint) providers.push(['Mapillary', nearbyMapillary(point, radius, token, mapillaryEndpoint, read)]);
-  const results = await Promise.allSettled(providers.map(([, pending]) => pending));
+  if (token || mapillaryEndpoint) providers.push(['Mapillary', () => nearbyMapillary(point, radius, token, mapillaryEndpoint, read)]);
+  const sources = providers.filter(([name]) => !provider || name === provider);
+  const results = await Promise.allSettled(sources.map(([, request]) => request()));
   signal?.throwIfAborted();
   const candidates = [];
   const unavailable = [];
   const seen = new Set();
   for (const [index, result] of results.entries()) {
     if (result.status === 'rejected') {
-      unavailable.push(providers[index][0]);
+      unavailable.push(sources[index][0]);
       continue;
     }
     for (const candidate of result.value) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { navigationNeighbors } from '../web/panorama-navigation.js';
 import { findPanoramas } from '../web/panorama-sources.js';
 import mapillaryProxy from '../workers/mapillary-proxy.mjs';
 
@@ -48,7 +49,7 @@ function panoramaxPhoto(id, lng, fieldOfView = 360) {
   };
 }
 
-function mockProviders({ karta = [], panoramax = [], failedHost } = {}) {
+function mockProviders({ karta = [], panoramax = [], mapillary = [], failedHost } = {}) {
   const requests = [];
   async function fetcher(input, init) {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -63,15 +64,22 @@ function mockProviders({ karta = [], panoramax = [], failedHost } = {}) {
       case panoramaxHost:
         return Response.json({ type: 'FeatureCollection', features: panoramax });
       case mapillaryHost:
-        return Response.json({ data: [] });
+        return Response.json({ data: mapillary });
       case 'demo.example':
         assert.equal(url.pathname, '/nearby');
-        return Response.json({ data: [] });
+        return Response.json({ data: mapillary });
       default:
         assert.fail(`Unexpected provider host: ${url.hostname}`);
     }
   }
   return { fetcher, requests };
+}
+
+function navigationPhoto(id, lat, lon, overrides = {}) {
+  return {
+    id, lat, lon, provider: 'Mapillary', sequence: 'fixture-sequence', heading: 0,
+    image: `https://images.example/${id}.jpg`, ...overrides,
+  };
 }
 
 test('sorts nearby spherical panoramas and rejects flat, distant, or non-HTTPS images', async () => {
@@ -180,6 +188,78 @@ test('includes spherical panoramas just inside 150 metres and sorts across provi
   assert.deepEqual(unavailable, []);
 });
 
+test('preserves Mapillary sequence and uses the computed heading with a raw heading fallback', async () => {
+  const photo = {
+    id: '100', camera_type: 'spherical', sequence: 'fixture-sequence', compass_angle: 0,
+    geometry: { type: 'Point', coordinates: [center.lon, center.lat] },
+    thumb_2048_url: 'https://images.example/100.jpg',
+  };
+  const { fetcher } = mockProviders({ mapillary: [
+    { ...photo, computed_compass_angle: 73 },
+    { ...photo, id: '101', computed_compass_angle: null },
+    { ...photo, id: '102', sequence: '', compass_angle: null },
+  ] });
+  const { candidates, unavailable } = await findPanoramas(center, { mapillaryEndpoint: localMapillaryEndpoint, fetcher });
+
+  assert.deepEqual(candidates.slice(0, 2).map(({ id, sequence, heading }) => [id, sequence, heading]), [
+    ['100', 'fixture-sequence', 73],
+    ['101', 'fixture-sequence', 0],
+  ]);
+  assert.equal(candidates[2].id, '102');
+  assert.ok(!Number.isFinite(candidates[2].heading));
+  assert.deepEqual(unavailable, []);
+});
+
+test('links the nearest usable capture in each direction from the same oriented sequence', () => {
+  const current = navigationPhoto('current', 0, 0);
+  const north = navigationPhoto('north', .00009, 0);
+  const east = navigationPhoto('east', 0, .00027);
+  const west = navigationPhoto('west', 0, -.00036);
+  const neighbors = navigationNeighbors(current, [
+    west,
+    navigationPhoto('farther-northwest', .00018, -.00006),
+    navigationPhoto('current', -.00005, 0),
+    navigationPhoto('too-close', -.00001, 0),
+    navigationPhoto('too-far', -.00046, 0),
+    navigationPhoto('different-provider', -.00003, 0, { provider: 'Panoramax' }),
+    navigationPhoto('different-sequence', -.00004, 0, { sequence: 'another-sequence' }),
+    navigationPhoto('unknown-sequence', -.00006, 0, { sequence: '' }),
+    navigationPhoto('unknown-heading', -.00007, 0, { heading: undefined }),
+    east, north,
+  ]);
+
+  assert.deepEqual(neighbors.map(({ candidate }) => candidate.id), ['north', 'east', 'west']);
+  assert.deepEqual(neighbors.map(({ bearing }) => Math.round(bearing)), [0, 90, 270]);
+  assert.deepEqual(neighbors.map(({ distance }) => Math.round(distance)), [10, 30, 40]);
+  assert.deepEqual(navigationNeighbors({ ...current, heading: undefined }, [north]), []);
+  assert.deepEqual(navigationNeighbors({ ...current, sequence: '' }, [north]), []);
+});
+
+test('caps distinct navigation directions at six and retains nearest links', () => {
+  const current = navigationPhoto('current', 0, 0);
+  const candidates = Array.from({ length: 7 }, (_, index) => {
+    const direction = index * 2 * Math.PI / 7;
+    const offset = (index + 2) * .000028;
+    return navigationPhoto(`capture-${index}`, Math.cos(direction) * offset, Math.sin(direction) * offset);
+  });
+  const neighbors = navigationNeighbors(current, candidates.slice().reverse());
+
+  assert.deepEqual(neighbors.map(({ candidate }) => candidate.id), candidates.slice(0, 6).map(({ id }) => id));
+  assert.ok(neighbors.every(({ distance }, index) => index === 0 || distance > neighbors[index - 1].distance));
+});
+
+test('computes short navigation distances and bearings across the antimeridian', () => {
+  const current = navigationPhoto('current', 0, 179.99995);
+  const east = navigationPhoto('east', 0, -179.99996);
+  const west = navigationPhoto('west', 0, 179.99984);
+  const neighbors = navigationNeighbors(current, [west, east]);
+
+  assert.deepEqual(neighbors.map(({ candidate, bearing, distance }) => [candidate.id, Math.round(bearing), Math.round(distance)]), [
+    ['east', 90, 10],
+    ['west', 270, 12],
+  ]);
+});
+
 test('Mapillary proxy keeps the server token in the upstream Authorization header', async (t) => {
   const geometry = { type: 'Point', coordinates: [121, 25] };
   const photo = {
@@ -189,6 +269,9 @@ test('Mapillary proxy keeps the server token in the upstream Authorization heade
     computed_geometry: geometry,
     thumb_2048_url: 'https://scontent-nrt1-2.xx.fbcdn.net/mapillary/123.jpg',
     creator: { username: 'fixture-contributor' },
+    sequence: 'fixture-sequence',
+    compass_angle: 0,
+    computed_compass_angle: 73,
   };
   const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({
     data: [{ ...photo, debug: workerToken }],
@@ -205,6 +288,8 @@ test('Mapillary proxy keeps the server token in the upstream Authorization heade
   assert.equal(url.origin + url.pathname, `https://${mapillaryHost}/images`);
   assert.equal(url.searchParams.get('bbox'), validBbox);
   assert.equal(url.searchParams.get('is_pano'), 'true');
+  const requestedFields = url.searchParams.get('fields').split(',');
+  assert.ok(['sequence', 'compass_angle', 'computed_compass_angle'].every(field => requestedFields.includes(field)));
   assert.ok(!url.href.includes(workerToken));
   assert.equal(new Headers(init?.headers ?? input?.headers).get('Authorization'), `OAuth ${workerToken}`);
   assert.deepEqual(await response.json(), { data: [photo] });

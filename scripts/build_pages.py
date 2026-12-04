@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 VIEWER_FILES = (
     "index.html", "style.css", "viewer.js", "panorama.js", "depth-png.js", "minimap.js",
     "explore.html", "explore.css", "explore.js", "panorama-sources.js", "cardboard.js",
-    "street-view.webmanifest", "basemap.js",
+    "street-view.webmanifest", "basemap.js", "panorama-navigation.js",
 )
 
 

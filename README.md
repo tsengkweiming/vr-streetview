@@ -47,7 +47,9 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 查詢來源包括 KartaView、Wikimedia Commons 和 Panoramax，並可由後端加入 Mapillary。本機伺服器讀取環境中的 `MAPILLARY_ACCESS_TOKEN`。GitHub Pages 部署設定 HTTPS 後端後，訪客開啟頁面即可查詢 Mapillary。介面以英文區分查無全景、上游查詢失敗及影像無法開啟。 [東京與台北拍攝點抽樣](docs/metrics.md#explore-150-公尺全景候選抽樣)
 
-在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。線上模式以單張 360° 影像提供 3DoF 旋轉瀏覽。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，瀏覽器的分頁列與頁首仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
+水平拖曳全景時，影像會跟隨指標。選到具有拍攝序列與朝向的 Mapillary 或 Panoramax 全景時，畫面內的方向箭頭可前往同一序列的近距離拍攝點。點箭頭，或先將焦點移到全景畫布，再按 `W`／`S` 前進或後退。全景依拍攝點逐站切換。
+
+在 iPhone Safari 透過 HTTPS 開啟線上全景後，選擇 **Cardboard** 並允許方向感測器，橫放手機即可在觀景器內觀看左右分割畫面。每個拍攝點用單張 360° 影像提供 3DoF 旋轉瀏覽。頭部追蹤啟用時，將視線對準方向箭頭約 1.5 秒即可切換拍攝點。螢幕可直接觸控時，也可點箭頭。方向資料無法取得時可拖曳旋轉。使用者在 iPhone 17 確認線上全景會隨手機旋轉，瀏覽器的分頁列與頁首仍可見。 [iPhone 實機回報](docs/metrics.md#iphone-17-線上-cardboard)
 
 若要從 iPhone 主畫面觀看，在 Safari 依序點 **Share**、**Add to Home Screen**，開啟 **Open as Web App** 後點 **Add**。從主畫面的 **Street View** 圖示開啟網頁 App，載入全景後選擇 **Cardboard**。觀看完畢可點畫面上的 **Exit Cardboard**。 [Apple 的安裝步驟](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 

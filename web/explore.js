@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { findPanoramas, httpsUrl, wrapLongitude } from './panorama-sources.js';
 import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
+import { createPanoramaTargets, navigationNeighbors, navigationRadius } from './panorama-navigation.js';
 
 const radius = 150;
 const maxCoverageRadius = 1000;
@@ -21,6 +22,7 @@ const coverageStatus = document.querySelector('#coverage-status');
 const cardboard = document.querySelector('#explore-cardboard');
 const cardboardNote = document.querySelector('#cardboard-note');
 const cardboardInstall = document.querySelector('#cardboard-install');
+const navigationStatus = document.querySelector('#navigation-status');
 const fullscreen = createCardboardFullscreen(() => setCardboard(false));
 const mapillarySource = getMapillarySource();
 const L = window.L;
@@ -32,6 +34,9 @@ let coverageTimer;
 let pending;
 let viewer;
 let photoMarker;
+let navigationRequest;
+let moveRequest;
+let activeCapture;
 let cardboardSession = 0;
 
 if (L) {
@@ -109,6 +114,10 @@ function mark(point, color, label) {
 function beginRequest() {
   pending?.abort();
   pending = new AbortController();
+  navigationRequest?.abort();
+  moveRequest?.abort();
+  moveRequest = undefined;
+  activeCapture = undefined;
   photoMarker?.remove();
   if (cardboard.getAttribute('aria-pressed') === 'true') setCardboard(false);
   credit.hidden = true;
@@ -336,8 +345,7 @@ async function loadPanorama(point, candidates, unavailable, signal) {
         continue;
       }
       signal.throwIfAborted();
-      viewer ??= createViewer(stage);
-      viewer.show(photo);
+      showPanorama(candidate, photo, candidates);
       if (map) {
         const selected = [point.lat, visibleLongitude(point.lon)];
         const capture = [candidate.lat, visibleLongitude(candidate.lon)];
@@ -345,10 +353,6 @@ async function loadPanorama(point, candidates, unavailable, signal) {
           map.fitBounds([selected, capture], { maxZoom: map.getZoom(), padding: [30, 30] });
         }
       }
-      photoMarker = mark(candidate, '#d68020', 'Capture location');
-      showCredit(candidate);
-      cardboard.disabled = false;
-      cardboardInstall.hidden = navigator.standalone !== false || document.fullscreenEnabled;
       status.textContent = `Showing a 360° panorama from ${candidate.provider}${sourcesDown}.`;
       return;
     }
@@ -359,6 +363,74 @@ async function loadPanorama(point, candidates, unavailable, signal) {
   }
 }
 
+function showPanorama(candidate, photo, known, keepView = false) {
+  viewer ??= createViewer(stage);
+  const links = navigationNeighbors(candidate, known);
+  viewer.show(photo, candidate.heading, links[0]?.bearing, keepView);
+  activeCapture = candidate;
+  photoMarker?.remove();
+  photoMarker = mark(candidate, '#d68020', 'Capture location');
+  showCredit(candidate);
+  cardboard.disabled = false;
+  cardboardInstall.hidden = navigator.standalone !== false || document.fullscreenEnabled;
+  void discoverNavigation(candidate, known, links);
+}
+
+async function discoverNavigation(capture, known, links) {
+  navigationRequest?.abort();
+  viewer.setLinks(links);
+  function showLinks(found, waiting = false) {
+    navigationStatus.textContent = found.length
+      ? 'Click an arrow to move. In Cardboard, look at an arrow and hold.'
+      : waiting ? 'Checking for linked panoramas…' : 'No nearby linked panoramas.';
+  }
+  const canLink = Boolean(capture.sequence && Number.isFinite(capture.heading));
+  showLinks(links, canLink);
+  if (!canLink) return;
+  navigationRequest = new AbortController();
+  const { signal } = navigationRequest;
+  try {
+    const mapillaryEndpoint = await mapillarySource;
+    signal.throwIfAborted();
+    if (activeCapture !== capture) return;
+    const { candidates } = await findPanoramas(capture, {
+      radius: navigationRadius, provider: capture.provider, mapillaryEndpoint, signal,
+    });
+    const updated = navigationNeighbors(capture, [...candidates, ...known]);
+    viewer.setLinks(updated);
+    showLinks(updated);
+  } catch {
+    if (!signal.aborted) showLinks(links);
+  }
+}
+
+async function movePanorama(target) {
+  if (!activeCapture || moveRequest) return;
+  const request = new AbortController();
+  moveRequest = request;
+  viewer.setFeedback('Moving…', true);
+  status.textContent = 'Opening linked panorama…';
+  try {
+    const photo = await fetchPhoto(target.image, request.signal);
+    request.signal.throwIfAborted();
+    latitude.value = target.lat.toFixed(6);
+    longitude.value = target.lon.toFixed(6);
+    markers?.clearLayers();
+    const known = [activeCapture];
+    showPanorama({ ...target, distance: 0 }, photo, known, true);
+    if (map?.getContainer().offsetWidth) map.panInside([target.lat, visibleLongitude(target.lon)]);
+    viewer.setFeedback('');
+    status.textContent = `Showing a 360° panorama from ${target.provider}.`;
+  } catch {
+    if (!request.signal.aborted) {
+      viewer.setFeedback('Panorama unavailable.');
+      status.textContent = 'That linked panorama could not be opened.';
+    }
+  } finally {
+    if (moveRequest === request) moveRequest = undefined;
+  }
+}
+
 function setCardboard(enabled, track = false) {
   cardboardSession += 1;
   document.body.classList.toggle('explore-cardboard', enabled);
@@ -366,7 +438,11 @@ function setCardboard(enabled, track = false) {
   cardboard.setAttribute('aria-pressed', String(enabled));
   cardboardNote.hidden = !enabled;
   viewer.setCardboard(enabled, track);
-  if (!enabled) fullscreen.exit();
+  if (!enabled) {
+    fullscreen.exit();
+    map?.invalidateSize({ pan: false });
+    if (map && activeCapture) map.panInside([activeCapture.lat, visibleLongitude(activeCapture.lon)]);
+  }
 }
 
 cardboard.addEventListener('click', async () => {
@@ -375,7 +451,7 @@ cardboard.addEventListener('click', async () => {
     return;
   }
   const permission = requestOrientation();
-  cardboardNote.textContent = 'Hold your phone sideways and turn to look around. Drag if motion controls are unavailable.';
+  cardboardNote.textContent = 'Hold your phone sideways. Look at an arrow and hold to move. You can also tap an arrow.';
   setCardboard(true);
   const session = cardboardSession;
   fullscreen.enter();
@@ -445,6 +521,7 @@ function createViewer(container) {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', '360° panorama. Use the arrow keys to look around.');
   container.append(canvas);
+  const navigation = createPanoramaTargets(container, camera, movePanorama);
   let width = 1;
   let height = 1;
   let split = false;
@@ -460,6 +537,7 @@ function createViewer(container) {
     if (!surface.material.map) return;
     if (split) renderSplit(renderer, scene, camera, stereo, width, height);
     else renderer.render(scene, camera);
+    navigation.render(split ? [stereo.cameraL, stereo.cameraR] : [camera], tracking);
   }
 
   function resize() {
@@ -486,12 +564,18 @@ function createViewer(container) {
   });
   canvas.addEventListener('pointermove', (event) => {
     if (drag?.id !== event.pointerId) return;
-    rotate(-(event.clientX - drag.x) * .005, (event.clientY - drag.y) * .005);
+    rotate((event.clientX - drag.x) * .005, (event.clientY - drag.y) * .005);
     drag.x = event.clientX;
     drag.y = event.clientY;
   });
   canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
   canvas.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if (key === 'w' || key === 's') {
+      event.preventDefault();
+      navigation.step(key === 'w' ? 1 : -1);
+      return;
+    }
     const direction = { ArrowLeft: [.09, 0], ArrowRight: [-.09, 0], ArrowUp: [0, .09], ArrowDown: [0, -.09] }[event.key];
     if (!direction) return;
     event.preventDefault();
@@ -499,20 +583,31 @@ function createViewer(container) {
   });
 
   return {
-    show(image) {
+    show(image, heading, viewHeading, keepView) {
       const texture = new THREE.Texture(image);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.needsUpdate = true;
+      surface.material.map?.dispose();
       surface.material.map = texture;
       surface.material.needsUpdate = true;
-      camera.rotation.set(0, 0, 0, 'YXZ');
+      surface.rotation.y = Number.isFinite(heading) ? -Math.PI / 2 - THREE.MathUtils.degToRad(heading) : 0;
+      if (!keepView) camera.rotation.set(0, -THREE.MathUtils.degToRad(viewHeading ?? heading ?? 0), 0, 'YXZ');
       canvas.hidden = false;
       resize();
+    },
+    setLinks(links) {
+      navigation.setLinks(links);
+      draw();
+    },
+    setFeedback(message, pending) {
+      navigation.setFeedback(message, pending);
+      draw();
     },
     clear() {
       surface.material.map?.dispose();
       surface.material.map = null;
       canvas.hidden = true;
+      navigation.hide();
     },
     setCardboard(enabled, track) {
       split = enabled;

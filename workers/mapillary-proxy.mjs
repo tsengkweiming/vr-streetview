@@ -1,6 +1,6 @@
 const pagesOrigin = 'https://tsengkweiming.github.io';
 const route = '/api/mapillary/panoramas';
-const fields = 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator';
+const fields = 'id,camera_type,geometry,computed_geometry,thumb_2048_url,creator,sequence,computed_compass_angle,compass_angle';
 
 function response(body, status, cacheControl = 'no-store') {
   const headers = { 'Cache-Control': cacheControl };
@@ -41,6 +41,9 @@ function publicPhoto(photo) {
     return [{
       id: photo.id, camera_type: photo.camera_type, geometry, computed_geometry: computed,
       thumb_2048_url: image.href,
+      sequence: typeof photo.sequence === 'string' ? photo.sequence : undefined,
+      computed_compass_angle: Number.isFinite(photo.computed_compass_angle) ? photo.computed_compass_angle : undefined,
+      compass_angle: Number.isFinite(photo.compass_angle) ? photo.compass_angle : undefined,
       creator: typeof photo.creator?.username === 'string' ? { username: photo.creator.username } : undefined,
     }];
   } catch {
