@@ -1,10 +1,13 @@
 import * as THREE from './vendor/three.module.js';
 import { findPanoramas, httpsUrl, wrapLongitude } from './panorama-sources.js';
 import { createCardboardFullscreen, renderSplit, requestOrientation, trackOrientation } from './cardboard.js';
-import { basemap, basemapAttribution } from './basemap.js';
 
 const radius = 150;
 const maxCoverageRadius = 1000;
+const coverageCache = [];
+const coverageCacheLimit = 24;
+const coverageFreshTime = 5 * 60_000;
+const coverageRetentionTime = 20 * 60_000;
 const form = document.querySelector('#location');
 const latitude = document.querySelector('#latitude');
 const longitude = document.querySelector('#longitude');
@@ -33,10 +36,12 @@ let cardboardSession = 0;
 
 if (L) {
   map = L.map('pick-map', { worldCopyJump: true }).setView([35.6975, 139.77178], 16);
-  L.tileLayer(basemap, {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: basemapAttribution,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
   }).addTo(map);
+  L.control.scale({ imperial: false }).addTo(map);
+  map.createPane('panoramaCoverage').style.zIndex = 390;
   coverageMarkers = L.layerGroup().addTo(map);
   markers = L.layerGroup().addTo(map);
   map.on('click', ({ latlng }) => select({ lat: latlng.lat, lon: latlng.lng }));
@@ -114,61 +119,145 @@ function beginRequest() {
 }
 
 function scheduleCoverage() {
-  coverageRequest?.abort();
   clearTimeout(coverageTimer);
-  coverageTimer = setTimeout(updateCoverage, 300);
+  if (!map.getContainer().offsetWidth) return;
+  const view = coverageView();
+  const cached = freshCoverage(view);
+  renderCoverage(view, cached);
+  if (view.radius <= maxCoverageRadius && !cached && !coversView(coverageRequest?.area, view)) {
+    coverageTimer = setTimeout(() => updateCoverage(view), 250);
+  }
 }
 
-async function updateCoverage() {
-  if (!map.getContainer().offsetWidth) return;
-  coverageMarkers.clearLayers();
+function coverageView() {
   const bounds = map.getBounds();
   const center = map.getCenter();
-  const range = Math.max(1, Math.ceil(Math.max(
+  const range = bounds.getEast() - bounds.getWest() >= 180 ? Infinity : Math.max(1, Math.ceil(Math.max(
     map.distance(center, bounds.getNorthWest()),
     map.distance(center, bounds.getSouthEast()),
   )));
-  if (bounds.getEast() - bounds.getWest() >= 180 || range > maxCoverageRadius) {
-    coverageStatus.textContent = 'Zoom in to see panorama capture points.';
-    return;
+  return { bounds, center, radius: range };
+}
+
+function coversView(area, view) {
+  return area && map.distance(area.center, view.center) + view.radius <= area.radius;
+}
+
+function freshCoverage(view) {
+  const now = Date.now();
+  return coverageCache.find(({ area, refreshAt }) => refreshAt > now && coversView(area, view));
+}
+
+function renderCoverage(view, cached, failed = false) {
+  const zoom = map.getZoom();
+  const cellSize = zoom >= 18 ? 0 : zoom >= 16 ? 40 : zoom >= 14 ? 60 : 96;
+  const visible = new Set();
+  const groups = new Map();
+  const now = Date.now();
+  for (const { candidates, discardAt } of coverageCache) {
+    if (discardAt <= now) continue;
+    for (const point of candidates) {
+      const key = `${point.provider}:${point.id}`;
+      const coordinates = [point.lat, visibleLongitude(point.lon)];
+      if (visible.has(key) || !view.bounds.contains(coordinates)) continue;
+      visible.add(key);
+      let cell = key;
+      if (cellSize) {
+        const pixels = map.project(coordinates, zoom);
+        cell = `${Math.floor(pixels.x / cellSize)}:${Math.floor(pixels.y / cellSize)}`;
+      }
+      if (!groups.has(cell)) groups.set(cell, []);
+      groups.get(cell).push({ point, coordinates });
+    }
   }
-  coverageRequest = new AbortController();
-  const { signal } = coverageRequest;
-  coverageStatus.textContent = 'Checking for panorama capture points…';
+  coverageMarkers.clearLayers();
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      markCapturePoint(group[0]);
+      continue;
+    }
+    const bounds = L.latLngBounds(group.map(({ coordinates }) => coordinates));
+    const label = `${group.length} panorama capture points. Zoom in.`;
+    L.marker(bounds.getCenter(), {
+      pane: 'panoramaCoverage',
+      icon: L.divIcon({ className: 'panorama-cluster', html: String(group.length), iconSize: [32, 32] }),
+      title: label,
+      autoPanOnFocus: false,
+      bubblingMouseEvents: false,
+    }).on('click', () => map.fitBounds(bounds, {
+      maxZoom: Math.min(zoom + 3, map.getMaxZoom()), padding: [40, 40],
+    })).addTo(coverageMarkers).getElement()?.setAttribute('aria-label', label);
+  }
+  const count = visible.size;
+  const wide = view.radius > maxCoverageRadius;
+  if (count) {
+    const description = count === groups.size
+      ? `${count} capture point${count === 1 ? '' : 's'} shown in blue`
+      : `${count} capture points in ${groups.size} markers. Select a numbered marker to zoom in`;
+    const detail = wide ? ' Zoom in to discover more.' : !cached && !failed ? ' Checking for more…' : '';
+    coverageStatus.textContent = `${description}${unavailableText(cached?.unavailable ?? [])}.${detail}`;
+  } else if (wide) {
+    coverageStatus.textContent = 'Zoom in to discover panorama capture points.';
+  } else if (failed || cached?.unavailable.length) {
+    coverageStatus.textContent = `No capture points confirmed in this view${unavailableText(cached?.unavailable ?? [])}.`;
+  } else {
+    coverageStatus.textContent = cached
+      ? 'No panorama capture points found in this map view.'
+      : 'Checking for panorama capture points…';
+  }
+}
+
+function markCapturePoint({ point, coordinates }) {
+  const label = `${point.provider} panorama`;
+  const marker = L.circleMarker(coordinates, {
+    pane: 'panoramaCoverage',
+    radius: 5, color: '#075995', fillColor: '#49b6ff', fillOpacity: .85,
+    weight: 2, bubblingMouseEvents: false,
+  }).bindTooltip(label).on('click', () => select(point)).addTo(coverageMarkers);
+  const path = marker.getElement();
+  path?.setAttribute('tabindex', '0');
+  path?.setAttribute('role', 'button');
+  path?.setAttribute('aria-label', label);
+  path?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      select(point);
+    }
+  });
+}
+
+async function updateCoverage(view) {
+  if (!map.getContainer().offsetWidth) return;
+  coverageRequest?.controller.abort();
+  const area = { center: view.center, radius: Math.min(maxCoverageRadius, Math.ceil(view.radius * 1.35 + 25)) };
+  const controller = new AbortController();
+  const { signal } = controller;
+  const request = { area, controller };
+  coverageRequest = request;
+  let failed = false;
   try {
     const mapillaryEndpoint = await mapillarySource;
     signal.throwIfAborted();
-    const { candidates, unavailable } = await findPanoramas({ lat: center.lat, lon: center.lng }, {
-      radius: range, mapillaryEndpoint, signal,
+    const { candidates, unavailable } = await findPanoramas({ lat: area.center.lat, lon: area.center.lng }, {
+      radius: area.radius, mapillaryEndpoint, signal,
     });
-    for (const point of candidates) {
-      const coordinates = [point.lat, visibleLongitude(point.lon)];
-      if (!bounds.contains(coordinates)) continue;
-      const label = `${point.provider} panorama`;
-      const marker = L.circleMarker(coordinates, {
-        radius: 5, color: '#075995', fillColor: '#49b6ff', fillOpacity: .85,
-        weight: 2, bubblingMouseEvents: false,
-      }).bindTooltip(label)
-        .on('click', () => select(point)).addTo(coverageMarkers);
-      const path = marker.getElement();
-      path?.setAttribute('tabindex', '0');
-      path?.setAttribute('role', 'button');
-      path?.setAttribute('aria-label', label);
-      path?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          select(point);
-        }
-      });
-    }
-    const count = coverageMarkers.getLayers().length;
-    coverageStatus.textContent = count
-      ? `${count} capture point${count === 1 ? '' : 's'} shown in blue${unavailableText(unavailable)}.`
-      : unavailable.length
-        ? `No capture points confirmed in this view${unavailableText(unavailable)}.`
-        : 'No panorama capture points found in this map view.';
+    const now = Date.now();
+    coverageCache.unshift({
+      area, candidates, unavailable,
+      refreshAt: now + (unavailable.length ? 20_000 : coverageFreshTime),
+      discardAt: now + coverageRetentionTime,
+    });
+    if (coverageCache.length > coverageCacheLimit) coverageCache.pop();
   } catch {
-    if (!signal.aborted) coverageStatus.textContent = 'Capture points could not be checked.';
+    failed = !signal.aborted;
+  } finally {
+    if (coverageRequest === request) {
+      coverageRequest = undefined;
+      if (map.getContainer().offsetWidth) {
+        const current = coverageView();
+        renderCoverage(current, freshCoverage(current), failed && coversView(area, current));
+      }
+    }
   }
 }
 

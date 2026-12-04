@@ -32,6 +32,16 @@
 .sample-places { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .65rem .8rem; }
 .sample-places span { color: #c5d7d6; font-size: .85rem; }
 #coverage-status { margin: .6rem .85rem 0; color: #c5d7d6; font-size: .85rem; }
+.panorama-cluster {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #075995;
+  color: #fff;
+  box-shadow: 0 1px 4px #0006;
+  font: 700 .75rem/1 system-ui, sans-serif;
+}
 .explore .leaflet-container a { color: #175778; }
 .explore #map-error { margin: .75rem; }
 #location {

@@ -41,7 +41,9 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 準備瀏覽器相依套件後，從倉庫根目錄執行 `python -m scripts.serve_local --port 4186`。從首頁選擇 **Find Panoramas** 或直接開啟查詢頁。四個已驗證的試看地點為 **Taipei 101 Area**（`25.035273, 121.563127`）、**Tokiwa-so Memorial, Tokyo**（`35.724675, 139.686388`）、**Times Square, New York**（`40.758032, -73.985538`）和 **San Diego Trail**（`32.990515, -117.135615`）。 [本機全景查詢](http://127.0.0.1:4186/explore.html)
 
-放大至街道尺度後，地圖會以藍色標記顯示目前範圍內查到的 360° 拍攝點。移動或縮放地圖後會重新查詢。點地圖、選藍色拍攝點或輸入經緯度時，頁面會依距離嘗試載入 150 公尺內最近可開啟的全景。畫面顯示實際拍攝座標、與選點的距離及來源署名。
+**Find Panoramas** 採用 OpenStreetMap 底圖，顯示來源提供的當地地名，操作介面維持英文。縮小地圖時，鄰近的已知 360° 拍攝點會合併為顯示點數的群組。放大到街道尺度後，藍色標記顯示個別拍攝位置。移動或縮放地圖會立即重用已取得的拍攝點資料，只有達到查詢尺度且範圍內缺乏有效查詢結果時才向來源查詢。刷新時仍會顯示快取中的拍攝點。大範圍視圖顯示已知拍攝點。 [OpenStreetMap 授權](https://www.openstreetmap.org/copyright)
+
+點地圖、選藍色拍攝點或輸入經緯度時，頁面會依距離嘗試載入 150 公尺內最近可開啟的全景。畫面顯示實際拍攝座標、與選點的距離及來源署名。
 
 查詢來源包括 KartaView、Wikimedia Commons 和 Panoramax，並可由後端加入 Mapillary。本機伺服器讀取環境中的 `MAPILLARY_ACCESS_TOKEN`。GitHub Pages 部署設定 HTTPS 後端後，訪客開啟頁面即可查詢 Mapillary。介面以英文區分查無全景、上游查詢失敗及影像無法開啟。 [東京與台北拍攝點抽樣](docs/metrics.md#explore-150-公尺全景候選抽樣)
 
@@ -63,7 +65,7 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 
 從 `177686610903880` 出發，依序選擇 `498305771317618`（約 9.5 m）與 `5471160326259215`（約 8.7 m）。匯出器限制每個全景包大小為 2 MB，並保留來源與授權欄位。瀏覽器初次載入起點及相鄰節點。
 
-小地圖依本機導航圖中的 Mapillary 拍攝點經緯度繪出路線，抵達下一個節點時同步更新目前位置。可從 **View Current Location on Map** 開啟該拍攝點。全景影像、深度與導航資料留在本機。連線時會載入 OpenStreetMap 底圖，圖磚無法載入時仍會顯示路線、節點與目前位置。 [OpenStreetMap 授權](https://www.openstreetmap.org/copyright)
+小地圖依本機導航圖中的 Mapillary 拍攝點經緯度繪出路線，抵達下一個節點時同步更新目前位置。可從 **View Current Location on Map** 開啟該拍攝點。全景影像、深度與導航資料留在本機。連線時會載入 MIERUNE 底圖，圖磚無法載入時仍會顯示路線、節點與目前位置。 [MIERUNE](https://mierune.co.jp/)
 
 桌面 Chrome 已驗證三節點可連續導航。 [轉場量測](docs/metrics.md#web-三節點連續過渡) · [已知失敗案例](docs/failures.md#實景轉場中的移動物體)
 
