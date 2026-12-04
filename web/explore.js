@@ -170,8 +170,9 @@ function renderCoverage(view, cached, failed = false) {
       groups.get(cell).push({ point, coordinates });
     }
   }
+  const markerGroups = cellSize ? combineOverlappingGroups(groups.values()) : [...groups.values()];
   coverageMarkers.clearLayers();
-  for (const group of groups.values()) {
+  for (const group of markerGroups) {
     if (group.length === 1) {
       markCapturePoint(group[0]);
       continue;
@@ -191,9 +192,9 @@ function renderCoverage(view, cached, failed = false) {
   const count = visible.size;
   const wide = view.radius > maxCoverageRadius;
   if (count) {
-    const description = count === groups.size
+    const description = count === markerGroups.length
       ? `${count} capture point${count === 1 ? '' : 's'} shown in blue`
-      : `${count} capture points in ${groups.size} markers. Select a numbered marker to zoom in`;
+      : `${count} capture points in ${markerGroups.length} markers. Select a numbered marker to zoom in`;
     const detail = wide ? ' Zoom in to discover more.' : !cached && !failed ? ' Checking for more…' : '';
     coverageStatus.textContent = `${description}${unavailableText(cached?.unavailable ?? [])}.${detail}`;
   } else if (wide) {
@@ -205,6 +206,29 @@ function renderCoverage(view, cached, failed = false) {
       ? 'No panorama capture points found in this map view.'
       : 'Checking for panorama capture points…';
   }
+}
+
+function combineOverlappingGroups(groups) {
+  const separated = [];
+  for (const points of groups) {
+    const bounds = L.latLngBounds(points.map(({ coordinates }) => coordinates));
+    let pixels = map.project(bounds.getCenter());
+    for (let index = 0; index < separated.length;) {
+      const other = separated[index];
+      const distance = (points.length > 1 ? 16 : 7) + (other.points.length > 1 ? 16 : 7) + 3;
+      if (pixels.distanceTo(other.pixels) >= distance) {
+        index += 1;
+        continue;
+      }
+      points.push(...other.points);
+      bounds.extend(other.bounds);
+      pixels = map.project(bounds.getCenter());
+      separated.splice(index, 1);
+      index = 0;
+    }
+    separated.push({ points, bounds, pixels });
+  }
+  return separated.map(({ points }) => points);
 }
 
 function markCapturePoint({ point, coordinates }) {
